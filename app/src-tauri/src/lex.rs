@@ -31,6 +31,15 @@ struct BuildProgressState {
     last_error: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct BibleProbeCacheEntry {
+    pub scope: rhema_twformat::BibleScope,
+    pub lang: String,
+    pub has_strong: bool,
+    pub has_morph: bool,
+    pub is_bsb_style: bool,
+}
+
 pub struct LexState {
     data_dir: PathBuf,
     building: Mutex<bool>,
@@ -38,6 +47,8 @@ pub struct LexState {
     index: Mutex<Option<Arc<LexiconIndex>>>,
     occurrences: Mutex<Option<OccurrencesIndex>>,
     morph: Mutex<Option<MorphDecoder>>,
+    translit_cache: Mutex<HashMap<String, Option<String>>>,
+    bible_probe_cache: Mutex<HashMap<String, BibleProbeCacheEntry>>,
 }
 
 impl LexState {
@@ -49,6 +60,8 @@ impl LexState {
             index: Mutex::new(None),
             occurrences: Mutex::new(None),
             morph: Mutex::new(None),
+            translit_cache: Mutex::new(HashMap::new()),
+            bible_probe_cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -109,6 +122,26 @@ impl LexState {
         f(idx)
     }
 
+    pub fn cached_transliteration(&self, strong: &str) -> Option<Option<String>> {
+        self.translit_cache.lock().ok()?.get(strong).cloned()
+    }
+
+    pub fn store_transliteration(&self, strong: &str, value: Option<String>) {
+        if let Ok(mut guard) = self.translit_cache.lock() {
+            guard.insert(strong.to_string(), value);
+        }
+    }
+
+    pub fn cached_bible_probe(&self, module_id: &str) -> Option<BibleProbeCacheEntry> {
+        self.bible_probe_cache.lock().ok()?.get(module_id).cloned()
+    }
+
+    pub fn store_bible_probe(&self, module_id: &str, entry: BibleProbeCacheEntry) {
+        if let Ok(mut guard) = self.bible_probe_cache.lock() {
+            guard.insert(module_id.to_string(), entry);
+        }
+    }
+
     pub fn invalidate_cache(&self) {
         if let Ok(mut guard) = self.index.lock() {
             *guard = None;
@@ -118,6 +151,12 @@ impl LexState {
         }
         if let Ok(mut guard) = self.morph.lock() {
             *guard = None;
+        }
+        if let Ok(mut guard) = self.translit_cache.lock() {
+            guard.clear();
+        }
+        if let Ok(mut guard) = self.bible_probe_cache.lock() {
+            guard.clear();
         }
     }
 }

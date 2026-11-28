@@ -17,6 +17,7 @@ mod reader;
 mod sermon;
 mod snapshot;
 mod study;
+mod words;
 
 use reader::{ApiError, BookInfo, ChapterDto, READER_CACHE_CAPACITY, ReaderCache, ResolveDto};
 use study::{STUDY_CACHE_CAPACITY, StudyCache};
@@ -657,6 +658,37 @@ async fn morph_decode(
 }
 
 #[tauri::command]
+async fn verse_words(
+    book: u8,
+    chapter: u16,
+    verse: u16,
+    base_original: Option<String>,
+    base_translation: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<words::VerseWordsDto, ApiError> {
+    let (catalog, settings) = study_snapshot(&state)?;
+    let readers = Arc::clone(&state.readers);
+    let study_cache = Arc::clone(&state.study);
+    let lex_state = Arc::clone(&state.lex);
+    tauri::async_runtime::spawn_blocking(move || {
+        words::verse_words(
+            &readers,
+            &study_cache,
+            &lex_state,
+            &catalog,
+            settings.lexicon_module_ids.as_deref(),
+            book,
+            chapter,
+            verse,
+            base_original.as_deref(),
+            base_translation.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| ApiError::internal(error.to_string()))?
+}
+
+#[tauri::command]
 async fn lookup_strong(
     strong_id: String,
     state: State<'_, AppState>,
@@ -878,6 +910,7 @@ pub fn run() {
             strong_occurrences,
             strong_translations,
             morph_decode,
+            verse_words,
             get_verse_snapshot,
             get_lexicon_snapshot,
             get_commentary_index,

@@ -182,7 +182,11 @@ impl OntReader {
                         }
                         break;
                     }
-                    if !is_property_line(previous_line) {
+                    let continued_from_prev = index >= 2 && {
+                        let (p2_start, p2_end) = raw_lines[index - 2];
+                        trim_ascii(&bytes[p2_start..p2_end]).ends_with(b"\\")
+                    };
+                    if !is_property_line(previous_line) && !continued_from_prev {
                         break;
                     }
                     index -= 1;
