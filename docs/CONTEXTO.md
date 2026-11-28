@@ -20,9 +20,9 @@ Referências: [plano](06-plano-exegese.md) e [inventário E0](07-inventario-exeg
 - A1.2: concluído — gravador `.twm` de dicionário e comentário a partir da IR (`--out`, RTF Tahoma 10 pt com `\uN?`, `rhema_keys`, links internos/bíblicos, `--problemas`); ver [11-importador-docx.md](11-importador-docx.md).
 - A1.3: pendente — formato próprio apenas se o `.twm` não bastar, e `kind book` (`.gbk.twm`).
 - E2a: concluído — concordância por Strong (`occurrences.sqlite`, `strong_occurrences`, `strong_translations` e seção recolhível `Ocorrências` na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
-- E2b: concluído — "Palavras do versículo" (`verse_words`, alinhamento por Strong sem glosas interlineares, aba `Palavras` na `StudyPanel`, correção de continuação `\` em `.ont/.nt`); próximo: E4a; ver [09-indice-lexical.md](09-indice-lexical.md).
+- E2b: concluído — "Palavras do versículo" (`verse_words`, alinhamento por Strong sem glosas interlineares, aba `Palavras` na `StudyPanel`, correção de continuação `\` em `.ont/.nt`); ver [09-indice-lexical.md](09-indice-lexical.md).
 - E3: concluído — decodificação RTF por `\fcharset`/`\cpg`, colunas RTL, isolamento bidi, cantilação opcional, pilha de fontes locais e morfologia (`morph_decode` + cartão na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
-- E4a: pendente — editor rico e persistência.
+- E4a: concluído — editor rico TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 (`documents`, `document_versions`, `media`), migração v3 idempotente dos sermões em blocos e modo `Documento` no cabeçalho; próximo: E4b; ver [12-editor-documentos.md](12-editor-documentos.md).
 - E4b: pendente — nós bíblicos e cartões.
 - E4c: pendente — recursos avançados do editor.
 - E4d: pendente — exportação e impressão.

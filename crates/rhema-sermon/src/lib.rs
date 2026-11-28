@@ -3,6 +3,7 @@
 mod document;
 mod error;
 mod export;
+mod migrate_v3;
 mod model;
 mod store;
 
@@ -13,6 +14,7 @@ pub use document::{
 };
 pub use error::{Result, SermonError};
 pub use export::export_markdown;
+pub use migrate_v3::{MigrationReport, blocks_to_doc_json};
 pub use model::{
     Block, MAX_BASE_TEXT_CHARS, MAX_BLOCK_BYTES, MAX_BLOCKS, MAX_TITLE_CHARS, Sermon,
     SermonSummary, VersionInfo,

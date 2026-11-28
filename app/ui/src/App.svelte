@@ -10,6 +10,7 @@
   import StudyPanel from './lib/StudyPanel.svelte'
   import CommandBar from './lib/CommandBar.svelte'
   import SermonPicker from './lib/SermonPicker.svelte'
+  import DocumentWorkspace from './lib/DocumentWorkspace.svelte'
   import {
     getLexiconSnapshot,
     getVerseSnapshot,
@@ -98,6 +99,8 @@
   let chapterLoading = $state(false)
   let showCommand = $state(false)
   let studyTab = $state<StudyTab>('lexicon')
+  let workspaceMode = $state<'reading' | 'document'>('reading')
+  let docBibleOpen = $state(true)
   let strongRequest = $state<StrongRequest | null>(null)
   let lexEntryRequest = $state<LexEntryRequest | null>(null)
   let lexEntrySequence = 0
@@ -661,7 +664,8 @@
   function isTextEntry(target: EventTarget | null): boolean {
     return (
       target instanceof HTMLElement &&
-      (target instanceof HTMLTextAreaElement ||
+      (target.isContentEditable ||
+        target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLInputElement && !['checkbox', 'radio', 'button'].includes(target.type)))
     )
   }
@@ -679,6 +683,9 @@
         event.preventDefault()
         insertSelectedVerse()
       }
+    } else if (event.target instanceof HTMLElement && event.target.isContentEditable) {
+      // No editor rico, Ctrl+B/I/U/Z/Y e setas ficam com o editor.
+      return
     } else if (isTextEntry(event.target) && key !== 'b' && key !== 'B' && !(event.ctrlKey && event.shiftKey)) {
       // Em campos de texto, setas com Ctrl/Alt, Alt+número e zoom ficam com o campo (ex.: editor de sermão).
       return
@@ -780,6 +787,24 @@
         <div class="brand-mark" aria-hidden="true">R</div>
         <div><h1>{t('appName')}</h1><p>{t('tagline')}</p></div>
       </div>
+      <div class="mode-switcher" role="group" aria-label={t('workspaceModeLabel')}>
+        <button
+          type="button"
+          class="mode-btn"
+          aria-pressed={workspaceMode === 'reading'}
+          onclick={() => (workspaceMode = 'reading')}
+        >
+          {t('modeReading')}
+        </button>
+        <button
+          type="button"
+          class="mode-btn"
+          aria-pressed={workspaceMode === 'document'}
+          onclick={() => (workspaceMode = 'document')}
+        >
+          {t('modeDocument')}
+        </button>
+      </div>
       <div class="topbar-actions">
         <button
           class="command-open study-toggle"
@@ -796,21 +821,23 @@
         </button>
       </div>
     </header>
-    <main class="workspace">
-      <LibraryTree
-        {t}
-        {modules}
-        {activeBibleId}
-        loading={scanning}
-        onSelect={selectBible}
-        onManageFolders={manageFolders}
-        onRefresh={refreshLibrary}
-      />
+    <main class="workspace" class:document-mode={workspaceMode === 'document'}>
+      {#if workspaceMode === 'reading'}
+        <LibraryTree
+          {t}
+          {modules}
+          {activeBibleId}
+          loading={scanning}
+          onSelect={selectBible}
+          onManageFolders={manageFolders}
+          onRefresh={refreshLibrary}
+        />
+      {/if}
       {#if loading}
         <section class="reading-pane"><p>{t('loading')}</p></section>
       {:else if error}
         <section class="reading-pane"><div class="error-banner" role="alert">{error}</div></section>
-      {:else}
+      {:else if workspaceMode === 'reading'}
         <ParallelBiblePane
           {t}
           columns={parallelBibles}
@@ -846,6 +873,53 @@
           onThemeChange={(theme) => void saveSettings({ theme })}
           onStrong={openStrong}
           onInsert={insertSelectedVerse}
+        />
+      {:else}
+        {#if docBibleOpen}
+          <div class="doc-bible-side">
+            <ParallelBiblePane
+              {t}
+              columns={parallelBibles}
+              aligned={alignedChapters}
+              title={chapterTitle}
+              bookName={currentBook?.name ?? null}
+              error={chapterError}
+              loading={chapterLoading}
+              selectedVerse={passage?.verse ?? null}
+              {activeBibleId}
+              {canPrevious}
+              {canNext}
+              fontSize={settings.bible_font_size}
+              showStrong={settings.show_strong_numbers}
+              highlightJesusWords={settings.highlight_words_of_jesus}
+              showCantillation={settings.show_cantillation ?? false}
+              greekFont={settings.greek_font ?? 'auto'}
+              hebrewFont={settings.hebrew_font ?? 'auto'}
+              theme={settings.theme}
+              canAdd={selectedBibleIds.length < 4 && readyBibles.some((module) => !selectedBibleIds.includes(module.id))}
+              onAdd={addBible}
+              onRemove={removeBible}
+              onActivate={activateBible}
+              onSelectVerse={selectVerse}
+              onPrevious={goPrevious}
+              onNext={goNext}
+              onFontSize={(direction) => void saveSettings({ bible_font_size: resizeBibleFont(settings.bible_font_size, direction) })}
+              onToggleStrong={() => void saveSettings({ show_strong_numbers: !settings.show_strong_numbers })}
+              onToggleJesusWords={() => void saveSettings({ highlight_words_of_jesus: !settings.highlight_words_of_jesus })}
+              onToggleCantillation={() => void saveSettings({ show_cantillation: !(settings.show_cantillation ?? false) })}
+              onGreekFontChange={(greek_font) => void saveSettings({ greek_font })}
+              onHebrewFontChange={(hebrew_font) => void saveSettings({ hebrew_font })}
+              onThemeChange={(theme) => void saveSettings({ theme })}
+              onStrong={openStrong}
+              onInsert={insertSelectedVerse}
+            />
+          </div>
+        {/if}
+        <DocumentWorkspace
+          {t}
+          language={settings.interface_language}
+          bibleOpen={docBibleOpen}
+          onToggleBible={() => (docBibleOpen = !docBibleOpen)}
         />
       {/if}
       <StudyPanel

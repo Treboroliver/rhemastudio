@@ -105,6 +105,16 @@ export function docRestore(id: string, versionId: number): Promise<DocumentDto> 
   return invoke<DocumentDto>('doc_restore', { id, versionId })
 }
 
+export interface MigrationReportDto {
+  converted: number
+  skipped: number
+  reasons: string[]
+}
+
+export function docMigrateSermons(): Promise<MigrationReportDto> {
+  return invoke<MigrationReportDto>('doc_migrate_sermons')
+}
+
 export async function docSaveMediaFile(file: File): Promise<string | null> {
   const buf = new Uint8Array(await file.arrayBuffer())
   const record = await invoke<MediaRecordDto>('doc_save_media', {

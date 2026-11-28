@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rhema_sermon::{
-    Document, DocumentKind, DocumentSummary, DocumentVersionInfo, MediaRecord, Sermon, SermonError,
-    SermonStore, SermonSummary, VersionInfo, export_markdown,
+    Document, DocumentKind, DocumentSummary, DocumentVersionInfo, MediaRecord, MigrationReport,
+    Sermon, SermonError, SermonStore, SermonSummary, VersionInfo, export_markdown,
 };
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -251,6 +251,11 @@ pub fn doc_save_media(
 pub fn doc_read_media(state: State<'_, SermonState>, hash: String) -> ApiResult<MediaPayload> {
     let (record, bytes) = state.store()?.media_get(&state.media_dir, &hash)?;
     Ok(MediaPayload { record, bytes })
+}
+
+#[tauri::command]
+pub fn doc_migrate_sermons(state: State<'_, SermonState>) -> ApiResult<MigrationReport> {
+    Ok(state.store()?.migrate_sermons_to_documents()?)
 }
 
 /// Abre o diálogo nativo de salvar e grava o Markdown; devolve o caminho ou `None` se cancelado.

@@ -939,7 +939,8 @@ pub fn run() {
             sermon::doc_versions,
             sermon::doc_restore,
             sermon::doc_save_media,
-            sermon::doc_read_media
+            sermon::doc_read_media,
+            sermon::doc_migrate_sermons
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

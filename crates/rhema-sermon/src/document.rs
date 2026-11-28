@@ -183,12 +183,7 @@ fn is_valid_sha256_hex(hash: &str) -> bool {
 }
 
 impl SermonStore {
-    pub fn doc_create(
-        &self,
-        title: &str,
-        kind: DocumentKind,
-        passage: &str,
-    ) -> Result<Document> {
+    pub fn doc_create(&self, title: &str, kind: DocumentKind, passage: &str) -> Result<Document> {
         let doc = Document::new(title, kind, passage, self.now());
         self.doc_save(&doc)
     }
@@ -426,7 +421,13 @@ impl SermonStore {
         conn.execute(
             "INSERT OR IGNORE INTO media (hash, mime, size, rel_path, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![hash, mime.trim().to_ascii_lowercase(), bytes.len() as i64, rel_path, now],
+            params![
+                hash,
+                mime.trim().to_ascii_lowercase(),
+                bytes.len() as i64,
+                rel_path,
+                now
+            ],
         )?;
         let record = conn.query_row(
             "SELECT hash, mime, size, rel_path, created_at FROM media WHERE hash = ?1",
@@ -501,8 +502,16 @@ fn load_document(conn: &Connection, id: &str) -> Result<Option<Document>> {
             },
         )
         .optional()?;
-    let Some((title, kind_raw, passage, doc_json, schema_version, created_at, updated_at, archived)) =
-        row
+    let Some((
+        title,
+        kind_raw,
+        passage,
+        doc_json,
+        schema_version,
+        created_at,
+        updated_at,
+        archived,
+    )) = row
     else {
         return Ok(None);
     };
@@ -583,7 +592,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for (i, word) in w.iter_mut().take(16).enumerate() {
             let b = &chunk[i * 4..i * 4 + 4];

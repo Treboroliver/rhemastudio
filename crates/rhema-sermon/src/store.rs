@@ -108,6 +108,7 @@ impl SermonStore {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", true)?;
         migrate(&mut conn)?;
+        crate::migrate_v3::migrate_sermons_in_conn(&mut conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
             clock,
