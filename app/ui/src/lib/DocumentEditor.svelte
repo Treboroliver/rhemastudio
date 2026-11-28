@@ -5,10 +5,20 @@
   import {
     countWordsInDoc,
     createDocumentExtensions,
+    detectAndMarkReferences,
     EMPTY_DOCUMENT_JSON,
     MAX_IMAGE_BYTES,
-    sanitizePastedHtml
+    migrateDocJsonToLatest,
+    sanitizePastedHtml,
+    validateBibleQuoteAttrs,
+    validateLexiconCardAttrs,
+    validateLiveRefAttrs,
+    type BibleQuoteAttrs,
+    type DocumentNodeCallbacks,
+    type LexiconCardAttrs,
+    type LiveRefAttrs
   } from './documentSchema'
+  import type { DetectedRefDto } from './documents'
 
   export type SaveState = 'saved' | 'saving' | 'error'
 
@@ -17,9 +27,12 @@
     t: (key: string, values?: Record<string, string | number>) => string
     saveState?: SaveState
     readonly?: boolean
+    nodeCallbacks?: DocumentNodeCallbacks
+    onDetectRefsFn?: (text: string) => Promise<DetectedRefDto[]>
     onChange?: (doc: JSONContent) => void
     onRetrySave?: () => void
     onSaveMedia?: (file: File) => Promise<string | null>
+    onSlashTrigger?: () => void
   }
 
   let {
@@ -27,15 +40,19 @@
     t,
     saveState = 'saved',
     readonly = false,
+    nodeCallbacks,
+    onDetectRefsFn,
     onChange,
     onRetrySave,
-    onSaveMedia
+    onSaveMedia,
+    onSlashTrigger
   }: Props = $props()
 
   let host = $state<HTMLDivElement | null>(null)
   let editor = $state<Editor | null>(null)
   let revision = $state(0)
   let wordCount = $state(0)
+  let detectNotice = $state<string | null>(null)
   let suppressEmit = false
 
   async function insertImageFile(file: File) {
@@ -46,14 +63,39 @@
     }
   }
 
+  function handleLiveRefActivate(target: EventTarget | null) {
+    const el = target instanceof HTMLElement ? target.closest('[data-mark="live-ref"]') as HTMLElement | null : null
+    if (!el || !nodeCallbacks?.goToPassage) return
+    const book = Number.parseInt(el.dataset.book ?? '', 10)
+    const chapter = Number.parseInt(el.dataset.chapter ?? '', 10)
+    const verse = Number.parseInt(el.dataset.verseStart ?? '', 10)
+    if (Number.isFinite(book) && book >= 1 && book <= 66 && Number.isFinite(chapter) && chapter >= 1) {
+      nodeCallbacks.goToPassage({
+        book,
+        chapter,
+        verse: Number.isFinite(verse) && verse >= 1 ? verse : null
+      })
+    }
+  }
+
+  export async function runDetectReferences(): Promise<number> {
+    if (!editor || !onDetectRefsFn) return 0
+    const { selection, doc } = editor.state
+    const selectedText = selection.empty ? '' : doc.textBetween(selection.from, selection.to, ' ')
+    const scope = selectedText.trim().length > 0 ? 'selection' : 'document'
+    const count = await detectAndMarkReferences(editor, onDetectRefsFn, scope)
+    detectNotice = t('docDetectRefsResult', { count })
+    return count
+  }
+
   onMount(() => {
     if (!host) return
-    const initial = content && content.type === 'doc' ? content : EMPTY_DOCUMENT_JSON
+    const initial = migrateDocJsonToLatest(content)
     wordCount = countWordsInDoc(initial)
 
     const instance = new Editor({
       element: host,
-      extensions: createDocumentExtensions(),
+      extensions: createDocumentExtensions({ t, ...nodeCallbacks }),
       content: initial,
       editable: !readonly,
       editorProps: {
@@ -67,6 +109,32 @@
         },
         transformPastedHTML(html) {
           return sanitizePastedHtml(html)
+        },
+        handleKeyDown(_view, event) {
+          if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && onSlashTrigger) {
+            const { $from: fromPos, empty } = instance.state.selection
+            const before = fromPos.parent.textBetween(0, fromPos.parentOffset, undefined, '\ufffc')
+            if (empty && (before === '' || /\s$/.test(before))) {
+              event.preventDefault()
+              onSlashTrigger()
+              return true
+            }
+          }
+          if (event.key === 'Enter' && event.target instanceof HTMLElement && event.target.closest('[data-mark="live-ref"]')) {
+            event.preventDefault()
+            handleLiveRefActivate(event.target)
+            return true
+          }
+          return false
+        },
+        handleDOMEvents: {
+          click(_view, event) {
+            if (event.target instanceof HTMLElement && event.target.closest('[data-mark="live-ref"]')) {
+              handleLiveRefActivate(event.target)
+              return true
+            }
+            return false
+          }
         },
         handlePaste(_view, event) {
           const items = event.clipboardData?.items
@@ -101,6 +169,10 @@
     editor = null
   })
 
+  export function getEditor(): Editor | null {
+    return editor
+  }
+
   export function getJSON(): JSONContent {
     return editor ? editor.getJSON() : content
   }
@@ -109,7 +181,8 @@
     if (!editor) return
     suppressEmit = true
     try {
-      editor.commands.setContent(next && next.type === 'doc' ? next : EMPTY_DOCUMENT_JSON, {
+      const migrated = migrateDocJsonToLatest(next)
+      editor.commands.setContent(migrated && migrated.type === 'doc' ? migrated : EMPTY_DOCUMENT_JSON, {
         emitUpdate: false
       })
       wordCount = countWordsInDoc(editor.getJSON())
@@ -117,6 +190,59 @@
     } finally {
       suppressEmit = false
     }
+  }
+
+  export function insertBibleQuote(attrs: Partial<BibleQuoteAttrs>) {
+    if (!editor) return
+    const valid = validateBibleQuoteAttrs(attrs)
+    editor
+      .chain()
+      .focus()
+      .insertContent([
+        { type: 'bibleQuote', attrs: valid },
+        { type: 'paragraph' }
+      ])
+      .run()
+  }
+
+  export function insertLexiconCard(attrs: Partial<LexiconCardAttrs>) {
+    if (!editor) return
+    const valid = validateLexiconCardAttrs(attrs)
+    editor
+      .chain()
+      .focus()
+      .insertContent([
+        { type: 'lexiconCard', attrs: valid },
+        { type: 'paragraph' }
+      ])
+      .run()
+  }
+
+  export function insertLiveRef(attrs: Partial<LiveRefAttrs>) {
+    if (!editor) return
+    const valid = validateLiveRefAttrs(attrs)
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'text',
+        text: valid.reference,
+        marks: [{ type: 'liveRef', attrs: valid }]
+      })
+      .run()
+  }
+
+  export function insertExegeticalNote(title = '', kind: 'note' | 'illustration' = 'note') {
+    if (!editor) return
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'exegeticalNote',
+        attrs: { kind, title },
+        content: [{ type: 'paragraph' }]
+      })
+      .run()
   }
 
   export function focus() {
@@ -130,7 +256,11 @@
     {revision}
     {t}
     onInsertImageFile={onSaveMedia ? insertImageFile : undefined}
+    onDetectReferences={onDetectRefsFn ? async () => { await runDetectReferences() } : undefined}
   />
+  {#if detectNotice}
+    <div class="doc-notice" role="status">{detectNotice}</div>
+  {/if}
   <div class="doc-sheet-scroll">
     <div class="doc-sheet">
       <div bind:this={host} class="doc-editor-host"></div>
@@ -140,7 +270,11 @@
     <span class="doc-word-count" aria-live="polite">
       {t('docWordCount', { count: wordCount })}
     </span>
-    <span class="doc-save-status" class:error={saveState === 'error'} role={saveState === 'error' ? 'alert' : 'status'}>
+    <span
+      class="doc-save-status"
+      class:error={saveState === 'error'}
+      role={saveState === 'error' ? 'alert' : 'status'}
+    >
       {#if saveState === 'saving'}
         {t('sermonSaving')}
       {:else if saveState === 'error'}

@@ -8,9 +8,10 @@
     revision: number
     t: (key: string, values?: Record<string, string | number>) => string
     onInsertImageFile?: (file: File) => Promise<void>
+    onDetectReferences?: () => Promise<void>
   }
 
-  let { editor, revision, t, onInsertImageFile }: Props = $props()
+  let { editor, revision, t, onInsertImageFile, onDetectReferences }: Props = $props()
 
   let linkPromptOpen = $state(false)
   let linkUrl = $state('')
@@ -432,6 +433,21 @@
       ↷
     </button>
   </div>
+
+  {#if onDetectReferences}
+    <div class="doc-toolbar-group">
+      <button
+        type="button"
+        class="doc-tb-btn doc-tb-text"
+        aria-label={t('docDetectRefs')}
+        title={t('docDetectRefs')}
+        disabled={!editor}
+        onclick={() => void onDetectReferences?.()}
+      >
+        {t('docDetectRefsShort')}
+      </button>
+    </div>
+  {/if}
 </div>
 
 {#if linkPromptOpen}

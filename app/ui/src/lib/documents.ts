@@ -111,6 +111,90 @@ export interface MigrationReportDto {
   reasons: string[]
 }
 
+export interface VerseTextDto {
+  status: 'ok' | 'partial' | 'missing'
+  reference_label: string
+  book: number
+  chapter: number
+  verse_start: number
+  verse_end: number
+  bible_id: string
+  bible_abbr: string
+  bible_title: string
+  show_numbers: boolean
+  text: string
+  missing_verses: number[]
+}
+
+export interface VerseBibleDto {
+  id: string
+  abbreviation: string
+  title: string
+  language: string | null
+}
+
+export type LexiconKeyKind = 'strong' | 'louw_nida' | 'ditat' | 'other'
+
+export interface LexiconCardDto {
+  module_id: string
+  module_title: string
+  key: string
+  key_kind: LexiconKeyKind
+  title: string
+  lemma: string | null
+  translit: string | null
+  short_def: string
+}
+
+export interface DetectedRefDto {
+  start_utf16: number
+  end_utf16: number
+  raw: string
+  reference_label: string
+  book: number
+  chapter: number
+  verse_start: number
+  verse_end: number
+}
+
+export function verseText(params: {
+  book: number
+  chapter: number
+  verseStart: number
+  verseEnd: number
+  bibleId: string
+  showNumbers?: boolean
+}): Promise<VerseTextDto> {
+  return invoke<VerseTextDto>('verse_text', {
+    book: params.book,
+    chapter: params.chapter,
+    verseStart: params.verseStart,
+    verseEnd: params.verseEnd,
+    bibleId: params.bibleId,
+    showNumbers: params.showNumbers ?? null
+  })
+}
+
+export function verseBibles(book: number): Promise<VerseBibleDto[]> {
+  return invoke<VerseBibleDto[]>('verse_bibles', { book })
+}
+
+export function lexiconCard(
+  moduleId: string,
+  key: string,
+  topicId?: number | null
+): Promise<LexiconCardDto> {
+  return invoke<LexiconCardDto>('lexicon_card', {
+    moduleId,
+    key,
+    topicId: topicId ?? null
+  })
+}
+
+export function detectReferences(text: string): Promise<DetectedRefDto[]> {
+  return invoke<DetectedRefDto[]>('detect_references', { text })
+}
+
 export function docMigrateSermons(): Promise<MigrationReportDto> {
   return invoke<MigrationReportDto>('doc_migrate_sermons')
 }

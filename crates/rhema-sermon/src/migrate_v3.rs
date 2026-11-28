@@ -135,17 +135,22 @@ pub fn blocks_to_doc_json(blocks: &[Block]) -> String {
                 ..
             } => {
                 let reference = format_verse_range(range);
+                let show_numbers = range.start != range.end;
                 nodes.push(json!({
                     "type": "bibleQuote",
                     "attrs": {
                         "reference": reference,
-                        "moduleId": module_id,
-                        "moduleAbbr": module_abbr,
-                        "snapshot": snapshot,
+                        "bibleId": module_id,
+                        "bibleAbbr": module_abbr,
+                        "bibleTitle": module_abbr,
+                        "savedText": snapshot,
                         "book": range.start.book.number(),
                         "chapter": range.start.chapter,
                         "verseStart": range.start.verse,
-                        "verseEnd": range.end.verse
+                        "verseEnd": range.end.verse,
+                        "showNumbers": show_numbers,
+                        "edited": false,
+                        "savedOnly": false
                     }
                 }));
             }
@@ -159,24 +164,28 @@ pub fn blocks_to_doc_json(blocks: &[Block]) -> String {
                 nodes.push(json!({
                     "type": "lexiconCard",
                     "attrs": {
-                        "strongId": strong_id,
+                        "key": strong_id,
+                        "keyKind": "strong",
                         "moduleId": module_id,
+                        "moduleTitle": module_id,
                         "title": title,
-                        "snapshot": snapshot
+                        "lemma": null,
+                        "translit": null,
+                        "shortDef": snapshot
                     }
                 }));
             }
             Block::Note { markdown, .. } => {
                 nodes.push(json!({
                     "type": "exegeticalNote",
-                    "attrs": { "kind": "note" },
+                    "attrs": { "kind": "note", "title": "" },
                     "content": markdown_to_paragraphs(markdown)
                 }));
             }
             Block::Illustration { markdown, .. } => {
                 nodes.push(json!({
                     "type": "exegeticalNote",
-                    "attrs": { "kind": "illustration" },
+                    "attrs": { "kind": "illustration", "title": "" },
                     "content": markdown_to_paragraphs(markdown)
                 }));
             }

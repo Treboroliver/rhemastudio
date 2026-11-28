@@ -9,7 +9,7 @@ use crate::error::{Result, SermonError};
 use crate::model::{MAX_BASE_TEXT_CHARS, validate_id, validate_title};
 use crate::store::{BACKUP_INTERVAL_MS, MAX_VERSIONS, SermonStore, fold_text, found};
 
-pub const DOC_JSON_SCHEMA_VERSION: i64 = 1;
+pub const DOC_JSON_SCHEMA_VERSION: i64 = 2;
 pub const MAX_DOC_JSON_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_MEDIA_BYTES: usize = 10 * 1024 * 1024;
 pub const EMPTY_DOC_JSON: &str = r#"{"type":"doc","content":[{"type":"paragraph"}]}"#;
@@ -520,12 +520,114 @@ fn load_document(conn: &Connection, id: &str) -> Result<Option<Document>> {
         title,
         kind: DocumentKind::parse(&kind_raw)?,
         passage,
-        doc_json,
-        schema_version,
+        doc_json: if schema_version < DOC_JSON_SCHEMA_VERSION {
+            migrate_doc_json_v1_to_v2(&doc_json)
+        } else {
+            doc_json
+        },
+        schema_version: schema_version.max(DOC_JSON_SCHEMA_VERSION),
         created_at,
         updated_at,
         archived,
     }))
+}
+
+/// Migra idempotentemente `doc_json` da v1 (E4a) para v2 (E4b) sem perder dados.
+pub fn migrate_doc_json_v1_to_v2(raw: &str) -> String {
+    let Ok(mut val) = serde_json::from_str::<Value>(raw) else {
+        return raw.to_string();
+    };
+    migrate_node_v1_to_v2(&mut val);
+    val.to_string()
+}
+
+fn migrate_node_v1_to_v2(node: &mut Value) {
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
+    let node_type = obj
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+
+    if node_type == "bibleQuote"
+        && let Some(attrs) = obj.get_mut("attrs").and_then(Value::as_object_mut)
+    {
+        if !attrs.contains_key("bibleId")
+            && let Some(v) = attrs.remove("moduleId")
+        {
+            attrs.insert("bibleId".into(), v);
+        }
+        if !attrs.contains_key("bibleAbbr")
+            && let Some(v) = attrs.remove("moduleAbbr")
+        {
+            attrs.insert("bibleAbbr".into(), v);
+        }
+        if !attrs.contains_key("savedText")
+            && let Some(v) = attrs.remove("snapshot")
+        {
+            attrs.insert("savedText".into(), v);
+        }
+        attrs.entry("bibleTitle").or_insert_with(|| Value::String(String::new()));
+        attrs.entry("showNumbers").or_insert(Value::Bool(false));
+        attrs.entry("edited").or_insert(Value::Bool(false));
+        attrs.entry("savedOnly").or_insert(Value::Bool(false));
+    } else if node_type == "lexiconCard"
+        && let Some(attrs) = obj.get_mut("attrs").and_then(Value::as_object_mut)
+    {
+        if !attrs.contains_key("key")
+            && let Some(v) = attrs.remove("strongId")
+        {
+            attrs.insert("key".into(), v);
+        }
+        if !attrs.contains_key("shortDef")
+            && let Some(v) = attrs.remove("snapshot")
+        {
+            attrs.insert("shortDef".into(), v);
+        }
+        attrs.entry("keyKind").or_insert_with(|| Value::String("strong".into()));
+        attrs.entry("moduleTitle").or_insert_with(|| Value::String(String::new()));
+        attrs.entry("lemma").or_insert(Value::Null);
+        attrs.entry("translit").or_insert(Value::Null);
+    } else if node_type == "exegeticalNote"
+        && let Some(attrs) = obj.get_mut("attrs").and_then(Value::as_object_mut)
+    {
+        attrs.entry("title").or_insert_with(|| Value::String(String::new()));
+    } else if node_type == "liveRef" {
+        // v1 armazenava liveRef como nó inline atom; v2 usa texto com marca liveRef.
+        let attrs_val = obj.get("attrs").cloned().unwrap_or_else(|| serde_json::json!({}));
+        let ref_text = attrs_val
+            .get("reference")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let verse = attrs_val.get("verse").cloned().unwrap_or(Value::Null);
+        let mark_attrs = serde_json::json!({
+            "reference": ref_text,
+            "book": attrs_val.get("book").cloned().unwrap_or(Value::Null),
+            "chapter": attrs_val.get("chapter").cloned().unwrap_or(Value::Null),
+            "verseStart": attrs_val.get("verseStart").cloned().unwrap_or_else(|| verse.clone()),
+            "verseEnd": attrs_val.get("verseEnd").cloned().unwrap_or(verse)
+        });
+        obj.clear();
+        obj.insert("type".into(), Value::String("text".into()));
+        obj.insert("text".into(), Value::String(ref_text));
+        obj.insert(
+            "marks".into(),
+            Value::Array(vec![serde_json::json!({
+                "type": "liveRef",
+                "attrs": mark_attrs
+            })]),
+        );
+        return;
+    }
+
+    if let Some(children) = obj.get_mut("content").and_then(Value::as_array_mut) {
+        for child in children {
+            migrate_node_v1_to_v2(child);
+        }
+    }
 }
 
 fn backup_doc_if_due(tx: &Transaction<'_>, doc: &Document, now: i64) -> Result<()> {
@@ -794,5 +896,62 @@ mod tests {
             store.media_get(&media_dir, "../etc/passwd"),
             Err(SermonError::InvalidMedia(_))
         ));
+    }
+
+    #[test]
+    fn migrates_v1_doc_json_to_v2_idempotently_without_losing_data() {
+        let v1 = serde_json::json!({
+            "type": "doc",
+            "content": [
+                {
+                    "type": "bibleQuote",
+                    "attrs": {
+                        "reference": "Jo 3:16",
+                        "moduleId": "m1",
+                        "moduleAbbr": "SINT",
+                        "snapshot": "Texto sintetico.",
+                        "book": 43, "chapter": 3, "verseStart": 16, "verseEnd": 16
+                    }
+                },
+                {
+                    "type": "lexiconCard",
+                    "attrs": {
+                        "strongId": "G25",
+                        "moduleId": "d1",
+                        "title": "agapao",
+                        "snapshot": "Definicao sintetica."
+                    }
+                },
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "liveRef",
+                            "attrs": { "reference": "Sl 23:1", "book": 19, "chapter": 23, "verse": 1 }
+                        }
+                    ]
+                },
+                {
+                    "type": "exegeticalNote",
+                    "attrs": { "kind": "note" },
+                    "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Nota" }] }]
+                }
+            ]
+        })
+        .to_string();
+
+        let v2_once = migrate_doc_json_v1_to_v2(&v1);
+        let v2_twice = migrate_doc_json_v1_to_v2(&v2_once);
+        assert_eq!(v2_once, v2_twice);
+
+        let parsed: Value = serde_json::from_str(&v2_once).expect("v2 json");
+        let items = parsed["content"].as_array().expect("content");
+        assert_eq!(items[0]["attrs"]["bibleId"], "m1");
+        assert_eq!(items[0]["attrs"]["savedText"], "Texto sintetico.");
+        assert_eq!(items[1]["attrs"]["key"], "G25");
+        assert_eq!(items[1]["attrs"]["shortDef"], "Definicao sintetica.");
+        assert_eq!(items[2]["content"][0]["type"], "text");
+        assert_eq!(items[2]["content"][0]["marks"][0]["type"], "liveRef");
+        assert_eq!(items[3]["attrs"]["title"], "");
     }
 }

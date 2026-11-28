@@ -358,5 +358,17 @@
   "docKind_exegesis": "Exegesis",
   "docKind_note": "Note",
   "docDeleteConfirm": "Confirm document deletion",
-  "docDeleteBody": "Delete \"{title}\" and all its previous versions?"
+  "docDeleteBody": "Delete \"{title}\" and all its previous versions?",
+  "docSavedTextBadge": "saved text",
+  "docEditedBadge": "edited",
+  "docEditText": "Edit text",
+  "docEditVerseAria": "Edit verse text",
+  "docNoBibleForBook": "No Bible available for this book.",
+  "docVerseMissingKeepSaved": "Verse missing in this Bible; keeping saved text.",
+  "docOpenEntry": "Open entry",
+  "docNoteTitlePlaceholder": "Exegetical note (optional title)",
+  "docNoteTitleAria": "Exegetical note title",
+  "docDetectRefs": "Detect Bible references",
+  "docDetectRefsShort": "Detect refs",
+  "docDetectRefsResult": "{count} reference(s) converted."
 }

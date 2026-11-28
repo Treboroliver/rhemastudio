@@ -358,5 +358,17 @@
   "docKind_exegesis": "Exegese",
   "docKind_note": "Nota",
   "docDeleteConfirm": "Confirmar exclusão do documento",
-  "docDeleteBody": "Excluir \"{title}\" e todas as suas versões anteriores?"
+  "docDeleteBody": "Excluir \"{title}\" e todas as suas versões anteriores?",
+  "docSavedTextBadge": "texto salvo",
+  "docEditedBadge": "editado",
+  "docEditText": "Editar texto",
+  "docEditVerseAria": "Editar texto do versículo",
+  "docNoBibleForBook": "Nenhuma Bíblia disponível para este livro.",
+  "docVerseMissingKeepSaved": "Versículo ausente nesta Bíblia; mantendo texto salvo.",
+  "docOpenEntry": "Abrir verbete",
+  "docNoteTitlePlaceholder": "Nota exegética (título opcional)",
+  "docNoteTitleAria": "Título da nota exegética",
+  "docDetectRefs": "Detectar referências bíblicas",
+  "docDetectRefsShort": "Detectar refs",
+  "docDetectRefsResult": "{count} referência(s) convertida(s)."
 }
