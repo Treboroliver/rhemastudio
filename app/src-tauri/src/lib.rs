@@ -928,7 +928,18 @@ pub fn run() {
             sermon::sermon_versions,
             sermon::sermon_restore,
             sermon::sermon_export_markdown,
-            sermon::sermon_save_export
+            sermon::sermon_save_export,
+            sermon::doc_list,
+            sermon::doc_create,
+            sermon::doc_get,
+            sermon::doc_save,
+            sermon::doc_duplicate,
+            sermon::doc_archive,
+            sermon::doc_delete,
+            sermon::doc_versions,
+            sermon::doc_restore,
+            sermon::doc_save_media,
+            sermon::doc_read_media
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

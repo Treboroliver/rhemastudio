@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::error::{Result, SermonError};
 use crate::model::{Block, Sermon, SermonSummary, VersionInfo, validate_id, validate_title};
 
-pub const LATEST_SCHEMA: i64 = 2;
+pub const LATEST_SCHEMA: i64 = 3;
 pub const MAX_VERSIONS: usize = 20;
 pub const BACKUP_INTERVAL_MS: i64 = 60_000;
 const COPY_SUFFIX: &str = " (cópia)";
@@ -42,7 +42,37 @@ CREATE TABLE sermon_versions (
 CREATE INDEX idx_sermon_versions_sermon ON sermon_versions (sermon_id, id);
 CREATE INDEX idx_sermons_updated ON sermons (updated_at);";
 
-const MIGRATIONS: [&str; 2] = [SCHEMA_V1, SCHEMA_V2];
+const SCHEMA_V3: &str = "
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'sermon',
+    passage TEXT NOT NULL DEFAULT '',
+    doc_json TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS document_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    doc_json TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_document_versions_doc ON document_versions (document_id, id);
+CREATE INDEX IF NOT EXISTS idx_documents_updated ON documents (updated_at);
+CREATE TABLE IF NOT EXISTS media (
+    hash TEXT PRIMARY KEY NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    rel_path TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);";
+
+const MIGRATIONS: [&str; 3] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 
@@ -84,10 +114,14 @@ impl SermonStore {
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
         self.conn
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn now(&self) -> i64 {
+        (self.clock)()
     }
 
     pub fn schema_version(&self) -> Result<i64> {
@@ -294,7 +328,7 @@ impl SermonStore {
     }
 }
 
-fn found(changed: usize) -> Result<()> {
+pub(crate) fn found(changed: usize) -> Result<()> {
     if changed == 0 {
         Err(SermonError::NotFound)
     } else {
@@ -317,7 +351,7 @@ fn migrate(conn: &mut Connection) -> Result<()> {
 }
 
 /// Minúsculas e sem acentos latinos comuns, para comparar títulos.
-fn fold_text(text: &str) -> String {
+pub(crate) fn fold_text(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {

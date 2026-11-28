@@ -2,7 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rhema_sermon::{Sermon, SermonError, SermonStore, SermonSummary, VersionInfo, export_markdown};
+use rhema_sermon::{
+    Document, DocumentKind, DocumentSummary, DocumentVersionInfo, MediaRecord, Sermon, SermonError,
+    SermonStore, SermonSummary, VersionInfo, export_markdown,
+};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -12,18 +15,22 @@ pub const DB_FILE_NAME: &str = "rhema.db";
 /// Banco de sermões; `store` é `None` se a abertura falhou (o motivo fica em `init_error`).
 pub struct SermonState {
     store: Option<Arc<SermonStore>>,
+    media_dir: PathBuf,
     init_error: Option<String>,
 }
 
 impl SermonState {
     pub fn open(data_dir: &Path) -> Self {
+        let media_dir = data_dir.join("media");
         match SermonStore::open(&data_dir.join(DB_FILE_NAME)) {
             Ok(store) => Self {
                 store: Some(Arc::new(store)),
+                media_dir,
                 init_error: None,
             },
             Err(error) => Self {
                 store: None,
+                media_dir,
                 init_error: Some(error.to_string()),
             },
         }
@@ -146,6 +153,104 @@ pub fn sermon_restore(
 #[tauri::command]
 pub fn sermon_export_markdown(state: State<'_, SermonState>, id: String) -> ApiResult<String> {
     Ok(export_markdown(&state.store()?.get(&id)?))
+}
+
+#[derive(Debug, Serialize)]
+pub struct MediaPayload {
+    pub record: MediaRecord,
+    pub bytes: Vec<u8>,
+}
+
+#[tauri::command]
+pub fn doc_list(
+    state: State<'_, SermonState>,
+    include_archived: Option<bool>,
+    kind: Option<DocumentKind>,
+    query: Option<String>,
+) -> ApiResult<Vec<DocumentSummary>> {
+    let include_archived = include_archived.unwrap_or(false);
+    let store = state.store()?;
+    Ok(
+        match query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            Some(q) => store.doc_search(q, include_archived, kind)?,
+            None => store.doc_list(include_archived, kind)?,
+        },
+    )
+}
+
+#[tauri::command]
+pub fn doc_create(
+    state: State<'_, SermonState>,
+    title: String,
+    kind: Option<DocumentKind>,
+    passage: Option<String>,
+) -> ApiResult<Document> {
+    Ok(state.store()?.doc_create(
+        &title,
+        kind.unwrap_or(DocumentKind::Sermon),
+        passage.as_deref().unwrap_or(""),
+    )?)
+}
+
+#[tauri::command]
+pub fn doc_get(state: State<'_, SermonState>, id: String) -> ApiResult<Document> {
+    Ok(state.store()?.doc_get(&id)?)
+}
+
+#[tauri::command]
+pub fn doc_save(state: State<'_, SermonState>, document: Document) -> ApiResult<Document> {
+    Ok(state.store()?.doc_save(&document)?)
+}
+
+#[tauri::command]
+pub fn doc_duplicate(state: State<'_, SermonState>, id: String) -> ApiResult<Document> {
+    Ok(state.store()?.doc_duplicate(&id)?)
+}
+
+#[tauri::command]
+pub fn doc_archive(
+    state: State<'_, SermonState>,
+    id: String,
+    archived: Option<bool>,
+) -> ApiResult<()> {
+    Ok(state.store()?.doc_archive(&id, archived.unwrap_or(true))?)
+}
+
+#[tauri::command]
+pub fn doc_delete(state: State<'_, SermonState>, id: String) -> ApiResult<()> {
+    Ok(state.store()?.doc_delete(&id)?)
+}
+
+#[tauri::command]
+pub fn doc_versions(
+    state: State<'_, SermonState>,
+    id: String,
+) -> ApiResult<Vec<DocumentVersionInfo>> {
+    Ok(state.store()?.doc_versions(&id)?)
+}
+
+#[tauri::command]
+pub fn doc_restore(
+    state: State<'_, SermonState>,
+    id: String,
+    version_id: i64,
+) -> ApiResult<Document> {
+    Ok(state.store()?.doc_restore_version(&id, version_id)?)
+}
+
+#[tauri::command]
+pub fn doc_save_media(
+    state: State<'_, SermonState>,
+    mime: String,
+    bytes: Vec<u8>,
+) -> ApiResult<MediaRecord> {
+    Ok(state.store()?.media_save(&state.media_dir, &mime, &bytes)?)
+}
+
+#[tauri::command]
+pub fn doc_read_media(state: State<'_, SermonState>, hash: String) -> ApiResult<MediaPayload> {
+    let (record, bytes) = state.store()?.media_get(&state.media_dir, &hash)?;
+    Ok(MediaPayload { record, bytes })
 }
 
 /// Abre o diálogo nativo de salvar e grava o Markdown; devolve o caminho ou `None` se cancelado.

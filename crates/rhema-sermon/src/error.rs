@@ -18,6 +18,14 @@ pub enum SermonError {
     DuplicateBlockId,
     #[error("Identificador de sermão inválido.")]
     InvalidId,
+    #[error("Documento inválido: {0}")]
+    InvalidDocument(&'static str),
+    #[error("O documento passa do tamanho máximo ({max} bytes).")]
+    DocumentTooLarge { max: usize },
+    #[error("Mídia inválida: {0}")]
+    InvalidMedia(&'static str),
+    #[error("A mídia passa do tamanho máximo ({max} bytes).")]
+    MediaTooLarge { max: usize },
     #[error("Sermão ou versão não encontrado.")]
     NotFound,
     #[error("O banco de sermões é de uma versão mais nova do aplicativo (esquema {found}).")]
@@ -45,6 +53,10 @@ impl SermonError {
             Self::InvalidBlock { .. } => "sermon_invalid_block",
             Self::DuplicateBlockId => "sermon_duplicate_block_id",
             Self::InvalidId => "sermon_invalid_id",
+            Self::InvalidDocument(_) => "doc_invalid",
+            Self::DocumentTooLarge { .. } => "doc_too_large",
+            Self::InvalidMedia(_) => "media_invalid",
+            Self::MediaTooLarge { .. } => "media_too_large",
             Self::NotFound => "sermon_not_found",
             Self::UnsupportedSchema { .. } => "sermon_unsupported_schema",
             Self::Corrupt(_) => "sermon_corrupt",

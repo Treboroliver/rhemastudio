@@ -1,10 +1,16 @@
-//! Modelo, armazenamento SQLite e exportação Markdown de sermões.
+//! Modelo, armazenamento SQLite e exportação Markdown de sermões e documentos ricos.
 
+mod document;
 mod error;
 mod export;
 mod model;
 mod store;
 
+pub use document::{
+    DOC_JSON_SCHEMA_VERSION, Document, DocumentKind, DocumentSummary, DocumentVersionInfo,
+    EMPTY_DOC_JSON, MAX_DOC_JSON_BYTES, MAX_MEDIA_BYTES, MediaRecord, sha256_hex,
+    validate_doc_json,
+};
 pub use error::{Result, SermonError};
 pub use export::export_markdown;
 pub use model::{
