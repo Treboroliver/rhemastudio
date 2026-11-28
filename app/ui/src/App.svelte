@@ -101,6 +101,7 @@
   let studyTab = $state<StudyTab>('lexicon')
   let workspaceMode = $state<'reading' | 'document'>('reading')
   let docBibleOpen = $state(true)
+  let docWorkspace = $state<ReturnType<typeof DocumentWorkspace> | null>(null)
   let strongRequest = $state<StrongRequest | null>(null)
   let lexEntryRequest = $state<LexEntryRequest | null>(null)
   let lexEntrySequence = 0
@@ -633,6 +634,22 @@
     const moduleId = activeBibleId ?? parallelBibles[0]?.id
     const point = verseSelection
     if (!moduleId || !point) return
+    if (workspaceMode === 'document') {
+      void (async () => {
+        if (!docWorkspace?.hasOpenDocument()) {
+          showToast(t('docNoOpenDocument'), false)
+          return
+        }
+        try {
+          const res = await docWorkspace.insertVerseFromReader(point, moduleId)
+          if (res.ok) showToast(t('sermonVerseInserted', { title: res.title ?? '' }), false)
+          else showToast(res.error ?? t('sermonInsertError'), true)
+        } catch (cause) {
+          showToast(insertErrorMessage(cause), true)
+        }
+      })()
+      return
+    }
     void insertIntoSermon(async () => {
       const snapshot = await getVerseSnapshot(moduleId, { start: point, end: point })
       return {
@@ -644,6 +661,23 @@
   }
 
   function insertLexicon(key: string) {
+    if (workspaceMode === 'document') {
+      void (async () => {
+        if (!docWorkspace?.hasOpenDocument()) {
+          showToast(t('docNoOpenDocument'), false)
+          return
+        }
+        try {
+          const snapshot = await getLexiconSnapshot(key)
+          const res = await docWorkspace.insertLexiconFromStudy(snapshot.module_id, snapshot.strong_id)
+          if (res.ok) showToast(t('sermonLexiconInserted', { title: res.title ?? '' }), false)
+          else showToast(res.error ?? t('sermonInsertError'), true)
+        } catch (cause) {
+          showToast(insertErrorMessage(cause), true)
+        }
+      })()
+      return
+    }
     void insertIntoSermon(async () => {
       const snapshot = await getLexiconSnapshot(key)
       return {
@@ -651,6 +685,16 @@
         message: (title) => t('sermonLexiconInserted', { title })
       }
     })
+  }
+
+  function openLexiconFromDoc(moduleId: string, key: string) {
+    setStudyOpen(true)
+    studyTab = 'lexicon'
+    if (moduleId) {
+      lexEntryRequest = { moduleId, key, topicId: null, seq: ++lexEntrySequence }
+    } else {
+      strongRequest = { ids: [key], seq: ++strongSequence }
+    }
   }
 
   async function toggleCommentary(id: string, enabled: boolean) {
@@ -678,6 +722,15 @@
       showCommand = !showCommand
     } else if (showCommand || pickerRequest) {
       return
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && key === 'Enter') {
+      if (verseSelection) {
+        event.preventDefault()
+        if (workspaceMode === 'document' && docWorkspace?.hasOpenDocument()) {
+          insertSelectedVerse()
+        } else {
+          showToast(t('docNoOpenDocument'), false)
+        }
+      }
     } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && key === 'Enter') {
       if (verseSelection) {
         event.preventDefault()
@@ -916,9 +969,15 @@
           </div>
         {/if}
         <DocumentWorkspace
+          bind:this={docWorkspace}
           {t}
           language={settings.interface_language}
           bibleOpen={docBibleOpen}
+          activeBibleId={activeBibleId ?? parallelBibles[0]?.id ?? null}
+          resolveReference={resolveText}
+          searchLexicon={lexSearch}
+          onGoToPassage={(target) => void openVerse({ book: target.book, chapter: target.chapter, verse: target.verse ?? 1 })}
+          onOpenLexiconEntry={openLexiconFromDoc}
           onToggleBible={() => (docBibleOpen = !docBibleOpen)}
         />
       {/if}

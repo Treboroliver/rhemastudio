@@ -370,5 +370,13 @@
   "docNoteTitleAria": "Exegetical note title",
   "docDetectRefs": "Detect Bible references",
   "docDetectRefsShort": "Detect refs",
-  "docDetectRefsResult": "{count} reference(s) converted."
+  "docDetectRefsResult": "{count} reference(s) converted.",
+  "docSlashMenuLabel": "Insert block or biblical element",
+  "docSlashPlaceholder": "Filter command (Verse, Lexicon, Reference, Note…)",
+  "docSlashEmpty": "No matching command.",
+  "docSlashVerse": "Verse",
+  "docSlashLexicon": "Lexicon card",
+  "docSlashLiveRef": "Live reference",
+  "docSlashNote": "Exegetical note",
+  "docNoOpenDocument": "Open a document in Document mode to insert the verse."
 }

@@ -2,7 +2,9 @@
   import { onDestroy, onMount } from 'svelte'
   import type { JSONContent } from '@tiptap/core'
   import DocumentEditor, { type SaveState } from './DocumentEditor.svelte'
+  import DocumentSlashMenu, { type SlashBasicAction } from './DocumentSlashMenu.svelte'
   import {
+    detectReferences,
     DOC_AUTOSAVE_MS,
     docArchive,
     docCreate,
@@ -14,21 +16,44 @@
     docSave,
     docSaveMediaFile,
     docVersions,
+    lexiconCard,
     parseDocJson,
+    verseBibles,
+    verseText,
     type DocumentDto,
     type DocumentKind,
     type DocumentSummaryDto,
     type DocumentVersionDto
   } from './documents'
+  import type { ResolveDto } from './reader'
+  import type { LexSearchDto } from './study'
+  import type { BibleQuoteAttrs, LexiconCardAttrs, LiveRefAttrs } from './documentSchema'
 
   interface Props {
     t: (key: string, values?: Record<string, string | number>) => string
     language: string
     bibleOpen: boolean
+    activeBibleId?: string | null
+    resolveReference?: (text: string) => Promise<ResolveDto>
+    searchLexicon?: (query: string, limit?: number) => Promise<LexSearchDto>
+    onGoToPassage?: (target: { book: number; chapter: number; verse: number | null }) => void
+    onOpenLexiconEntry?: (moduleId: string, key: string) => void
     onToggleBible: () => void
   }
 
-  let { t, language, bibleOpen, onToggleBible }: Props = $props()
+  let {
+    t,
+    language,
+    bibleOpen,
+    activeBibleId = null,
+    resolveReference,
+    searchLexicon,
+    onGoToPassage,
+    onOpenLexiconEntry,
+    onToggleBible
+  }: Props = $props()
+
+  let slashOpen = $state(false)
 
   let docs = $state<DocumentSummaryDto[]>([])
   let listLoading = $state(true)
@@ -240,6 +265,104 @@
     scheduleSave()
   }
 
+  function applyBasicSlashAction(action: SlashBasicAction) {
+    const ed = editorRef?.getEditor()
+    if (!ed) return
+    if (action === 'note') {
+      editorRef?.insertExegeticalNote()
+    } else if (action === 'h1') {
+      ed.chain().focus().setHeading({ level: 1 }).run()
+    } else if (action === 'h2') {
+      ed.chain().focus().setHeading({ level: 2 }).run()
+    } else if (action === 'h3') {
+      ed.chain().focus().setHeading({ level: 3 }).run()
+    } else if (action === 'bulletList') {
+      ed.chain().focus().toggleBulletList().run()
+    } else if (action === 'orderedList') {
+      ed.chain().focus().toggleOrderedList().run()
+    } else if (action === 'table') {
+      ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+    } else if (action === 'blockquote') {
+      ed.chain().focus().toggleBlockquote().run()
+    }
+  }
+
+  export function hasOpenDocument(): boolean {
+    return Boolean(activeDoc && editorRef)
+  }
+
+  export function openSlashMenu() {
+    if (activeDoc) slashOpen = true
+  }
+
+  export function insertVerseAttrs(attrs: Partial<BibleQuoteAttrs>): boolean {
+    if (!activeDoc || !editorRef) return false
+    editorRef.insertBibleQuote(attrs)
+    return true
+  }
+
+  export function insertLexiconAttrs(attrs: Partial<LexiconCardAttrs>): boolean {
+    if (!activeDoc || !editorRef) return false
+    editorRef.insertLexiconCard(attrs)
+    return true
+  }
+
+  export async function insertVerseFromReader(
+    point: { book: number; chapter: number; verse: number },
+    bibleId: string
+  ): Promise<{ ok: boolean; title?: string; error?: string }> {
+    if (!activeDoc || !editorRef) {
+      return { ok: false, error: t('docNoOpenDocument') }
+    }
+    const res = await verseText({
+      book: point.book,
+      chapter: point.chapter,
+      verseStart: point.verse,
+      verseEnd: point.verse,
+      bibleId
+    })
+    if (res.status === 'missing') {
+      return { ok: false, error: t('sermonVerseMissing') }
+    }
+    editorRef.insertBibleQuote({
+      reference: res.reference_label,
+      book: res.book,
+      chapter: res.chapter,
+      verseStart: res.verse_start,
+      verseEnd: res.verse_end,
+      bibleId: res.bible_id,
+      bibleAbbr: res.bible_abbr,
+      bibleTitle: res.bible_title,
+      savedText: res.text,
+      showNumbers: res.show_numbers,
+      edited: false,
+      savedOnly: false
+    })
+    return { ok: true, title: activeDoc.title }
+  }
+
+  export async function insertLexiconFromStudy(
+    moduleId: string,
+    key: string,
+    topicId?: number | null
+  ): Promise<{ ok: boolean; title?: string; error?: string }> {
+    if (!activeDoc || !editorRef) {
+      return { ok: false, error: t('docNoOpenDocument') }
+    }
+    const card = await lexiconCard(moduleId, key, topicId)
+    editorRef.insertLexiconCard({
+      moduleId: card.module_id,
+      moduleTitle: card.module_title,
+      key: card.key,
+      keyKind: card.key_kind,
+      title: card.title,
+      lemma: card.lemma,
+      translit: card.translit,
+      shortDef: card.short_def
+    })
+    return { ok: true, title: activeDoc.title }
+  }
+
   function formatDate(ms: number): string {
     try {
       return new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms))
@@ -424,11 +547,35 @@
           content={activeContent}
           {t}
           {saveState}
+          nodeCallbacks={{
+            listVerseBibles: verseBibles,
+            fetchVerseText: verseText,
+            goToPassage: onGoToPassage,
+            openLexiconEntry: onOpenLexiconEntry
+          }}
+          onDetectRefsFn={detectReferences}
           onChange={onEditorChange}
           onRetrySave={() => void flushSave()}
           onSaveMedia={docSaveMediaFile}
+          onSlashTrigger={() => (slashOpen = true)}
         />
       {/key}
+      {#if slashOpen && resolveReference && searchLexicon}
+        <DocumentSlashMenu
+          {t}
+          {activeBibleId}
+          {resolveReference}
+          {searchLexicon}
+          onInsertVerse={(attrs: Partial<BibleQuoteAttrs>) => editorRef?.insertBibleQuote(attrs)}
+          onInsertLexicon={(attrs: Partial<LexiconCardAttrs>) => editorRef?.insertLexiconCard(attrs)}
+          onInsertLiveRef={(attrs: Partial<LiveRefAttrs>) => editorRef?.insertLiveRef(attrs)}
+          onBasicAction={applyBasicSlashAction}
+          onClose={() => {
+            slashOpen = false
+            editorRef?.focus()
+          }}
+        />
+      {/if}
     {:else}
       <div class="doc-empty-state">
         <p>{t('docSelectOrCreate')}</p>

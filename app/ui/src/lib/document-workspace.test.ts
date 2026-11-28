@@ -108,4 +108,126 @@ describe('DocumentWorkspace — autosave, versões e painel da Bíblia', () => {
     await fireEvent.click(getByRole('button', { name: 'Ocultar Bíblia' }))
     expect(onToggleBible).toHaveBeenCalledTimes(1)
   })
+
+  it('menu "/" filtra por teclado e insere versículo e cartão de léxico; inserção do leitor funciona', async () => {
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'doc_list') return [sampleDoc]
+      if (cmd === 'doc_get') return sampleDoc
+      if (cmd === 'doc_save') return { ...sampleDoc, updated_at: 1600 }
+      if (cmd === 'verse_text') {
+        return {
+          status: 'ok',
+          reference_label: 'Jo 3:16',
+          book: 43,
+          chapter: 3,
+          verse_start: 16,
+          verse_end: 16,
+          bible_id: 'b1',
+          bible_abbr: 'SINT',
+          bible_title: 'Biblia Sintetica',
+          show_numbers: false,
+          text: 'Texto sintetico inserido.',
+          missing_verses: []
+        }
+      }
+      if (cmd === 'lexicon_card') {
+        return {
+          module_id: 'd1',
+          module_title: 'Dic Sintetico',
+          key: 'G25',
+          key_kind: 'strong',
+          title: 'agapao',
+          lemma: 'ἀγαπάω',
+          translit: 'agapao',
+          short_def: 'Definicao sintetica.'
+        }
+      }
+      return null
+    })
+
+    const resolveReference = vi.fn(async () => ({
+      ranges: [
+        {
+          label: 'Jo 3:16',
+          short_label: 'Jo 3:16',
+          full_label: 'João 3:16',
+          whole: false,
+          start: { book: 43, chapter: 3, verse: 16 },
+          end: { book: 43, chapter: 3, verse: 16 }
+        }
+      ],
+      errors: [],
+      suggestions: []
+    }))
+
+    const searchLexicon = vi.fn(async () => ({
+      query: 'G25',
+      total: 1,
+      shown: 1,
+      interpretations: [],
+      groups: [
+        {
+          label: 'Dic Sintetico',
+          module_id: 'd1',
+          kind: 'strong',
+          is_suggestions: false,
+          is_linked: false,
+          hits: [
+            {
+              module_id: 'd1',
+              module_title: 'Dic Sintetico',
+              kind: 'strong',
+              key: 'G25',
+              topic_id: 1,
+              field: 'key',
+              score: 10,
+              provenance: null,
+              dice: null
+            }
+          ]
+        }
+      ],
+      notes: []
+    }))
+
+    const { component, container, findByDisplayValue, findByPlaceholderText, findByText } = render(
+      DocumentWorkspace,
+      {
+        props: {
+          t,
+          language: 'pt-BR',
+          bibleOpen: true,
+          activeBibleId: 'b1',
+          resolveReference,
+          searchLexicon,
+          onToggleBible: vi.fn()
+        }
+      }
+    )
+
+    await findByDisplayValue('Documento sintético')
+
+    // Abre menu "/", filtra por "vers", seleciona Versículo, digita Jo 3:16 e insere
+    component.openSlashMenu()
+    const filterInput = await findByPlaceholderText(/Filtrar comando/i)
+    await fireEvent.input(filterInput, { target: { value: 'vers' } })
+    await fireEvent.keyDown(filterInput, { key: 'Enter' })
+
+    const refInput = await findByPlaceholderText(/Jo 3:16/i)
+    await fireEvent.input(refInput, { target: { value: 'Jo 3:16' } })
+    await findByText('Jo 3:16')
+    await fireEvent.keyDown(refInput, { key: 'Enter' })
+
+    await findByText('Texto sintetico inserido.')
+    expect(container.querySelector('[data-node="bible-quote"]')).not.toBeNull()
+
+    // Inserção direta do leitor (Alt+Enter / botão Inserir no sermão)
+    const res = await component.insertVerseFromReader({ book: 43, chapter: 3, verse: 16 }, 'b1')
+    expect(res.ok).toBe(true)
+
+    // Inserção de cartão de léxico via estudo
+    const lexRes = await component.insertLexiconFromStudy('d1', 'G25')
+    expect(lexRes.ok).toBe(true)
+    await findByText('Definicao sintetica.')
+  })
 })

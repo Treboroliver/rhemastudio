@@ -370,5 +370,13 @@
   "docNoteTitleAria": "Título da nota exegética",
   "docDetectRefs": "Detectar referências bíblicas",
   "docDetectRefsShort": "Detectar refs",
-  "docDetectRefsResult": "{count} referência(s) convertida(s)."
+  "docDetectRefsResult": "{count} referência(s) convertida(s).",
+  "docSlashMenuLabel": "Inserir bloco ou elemento bíblico",
+  "docSlashPlaceholder": "Filtrar comando (Versículo, Léxico, Referência, Nota…)",
+  "docSlashEmpty": "Nenhum comando correspondente.",
+  "docSlashVerse": "Versículo",
+  "docSlashLexicon": "Cartão de léxico",
+  "docSlashLiveRef": "Referência viva",
+  "docSlashNote": "Nota exegética",
+  "docNoOpenDocument": "Abra um documento no modo Documento para inserir o versículo."
 }
