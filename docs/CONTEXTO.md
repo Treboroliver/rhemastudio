@@ -22,8 +22,8 @@ Referências: [plano](06-plano-exegese.md) e [inventário E0](07-inventario-exeg
 - E2a: concluído — concordância por Strong (`occurrences.sqlite`, `strong_occurrences`, `strong_translations` e seção recolhível `Ocorrências` na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
 - E2b: concluído — "Palavras do versículo" (`verse_words`, alinhamento por Strong sem glosas interlineares, aba `Palavras` na `StudyPanel`, correção de continuação `\` em `.ont/.nt`); ver [09-indice-lexical.md](09-indice-lexical.md).
 - E3: concluído — decodificação RTF por `\fcharset`/`\cpg`, colunas RTL, isolamento bidi, cantilação opcional, pilha de fontes locais e morfologia (`morph_decode` + cartão na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
-- E4a: concluído — editor rico TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 (`documents`, `document_versions`, `media`), migração v3 idempotente dos sermões em blocos e modo `Documento` no cabeçalho; próximo: E4b; ver [12-editor-documentos.md](12-editor-documentos.md).
-- E4b: pendente — nós bíblicos e cartões.
+- E4a: concluído — editor rico TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 (`documents`, `document_versions`, `media`), migração v3 idempotente dos sermões em blocos e modo `Documento` no cabeçalho; ver [12-editor-documentos.md](12-editor-documentos.md).
+- E4b: concluído — nós bíblicos interativos (`bibleQuote` com troca de tradução/edição/texto salvo, `lexiconCard` com `Abrir verbete`, marca inline `liveRef` + `Detectar refs`, `exegeticalNote` com título opcional), esquema v2 com migração idempotente, comandos `verse_text`/`verse_bibles`/`lexicon_card`/`detect_references`, menu `/` por teclado, `Alt+Enter` e redirecionamento dos botões de inserção em modo Documento; próximo: E4d; ver [12-editor-documentos.md](12-editor-documentos.md).
 - E4c: pendente — recursos avançados do editor.
 - E4d: pendente — exportação e impressão.
 - E5.0: pendente — avaliação das bibliotecas de quadro.

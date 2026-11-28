@@ -14,7 +14,8 @@ Marque `[x]` ao concluir. Cada milestone só termina quando **todos** os critér
 - [x] E2a Concordância por Strong (`occurrences.sqlite`, `strong_occurrences`/`strong_translations` e seção recolhível `Ocorrências` na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
 - [x] E3 Grego e hebraico legíveis (RTF `\fcharset`/`\cpg`, colunas RTL, bidi por trecho, cantilação opcional, fontes locais e morfologia `morph_decode`); ver [09-indice-lexical.md](09-indice-lexical.md).
 - [x] E2b Palavras do versículo (`verse_words` interlinear sem glosas, alinhamento por Strong, aba `Palavras` na `StudyPanel`); ver [09-indice-lexical.md](09-indice-lexical.md).
-- [x] E4a Editor de documentos rico (TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 `documents`/`document_versions`/`media`, migração v3 idempotente e modo `Documento`; próximo: E4b); ver [12-editor-documentos.md](12-editor-documentos.md).
+- [x] E4a Editor de documentos rico (TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 `documents`/`document_versions`/`media`, migração v3 idempotente e modo `Documento`); ver [12-editor-documentos.md](12-editor-documentos.md).
+- [x] E4b Nós bíblicos no editor (`bibleQuote`, `lexiconCard`, marca `liveRef` + `Detectar refs`, `exegeticalNote`, esquema v2, comandos `verse_text`/`verse_bibles`/`lexicon_card`/`detect_references`, menu `/`, `Alt+Enter` e inserção no documento aberto; próximo: E4d); ver [12-editor-documentos.md](12-editor-documentos.md).
 
 ## Autoria — A1
 - [x] A1.1 Importador de livros pessoais (`.docx`) — leitura em fluxo, reconhecimento de marcadores, IR e relatório de validação (`rhema-import` e `rhema-cli import docx`); ver [11-importador-docx.md](11-importador-docx.md).

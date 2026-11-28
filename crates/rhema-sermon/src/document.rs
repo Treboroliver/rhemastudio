@@ -569,7 +569,9 @@ fn migrate_node_v1_to_v2(node: &mut Value) {
         {
             attrs.insert("savedText".into(), v);
         }
-        attrs.entry("bibleTitle").or_insert_with(|| Value::String(String::new()));
+        attrs
+            .entry("bibleTitle")
+            .or_insert_with(|| Value::String(String::new()));
         attrs.entry("showNumbers").or_insert(Value::Bool(false));
         attrs.entry("edited").or_insert(Value::Bool(false));
         attrs.entry("savedOnly").or_insert(Value::Bool(false));
@@ -586,17 +588,26 @@ fn migrate_node_v1_to_v2(node: &mut Value) {
         {
             attrs.insert("shortDef".into(), v);
         }
-        attrs.entry("keyKind").or_insert_with(|| Value::String("strong".into()));
-        attrs.entry("moduleTitle").or_insert_with(|| Value::String(String::new()));
+        attrs
+            .entry("keyKind")
+            .or_insert_with(|| Value::String("strong".into()));
+        attrs
+            .entry("moduleTitle")
+            .or_insert_with(|| Value::String(String::new()));
         attrs.entry("lemma").or_insert(Value::Null);
         attrs.entry("translit").or_insert(Value::Null);
     } else if node_type == "exegeticalNote"
         && let Some(attrs) = obj.get_mut("attrs").and_then(Value::as_object_mut)
     {
-        attrs.entry("title").or_insert_with(|| Value::String(String::new()));
+        attrs
+            .entry("title")
+            .or_insert_with(|| Value::String(String::new()));
     } else if node_type == "liveRef" {
         // v1 armazenava liveRef como nó inline atom; v2 usa texto com marca liveRef.
-        let attrs_val = obj.get("attrs").cloned().unwrap_or_else(|| serde_json::json!({}));
+        let attrs_val = obj
+            .get("attrs")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
         let ref_text = attrs_val
             .get("reference")
             .and_then(Value::as_str)

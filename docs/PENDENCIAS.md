@@ -39,3 +39,6 @@
 - Morfologia nas Bíblias: códigos Robinson (`<WT...>` de KJFiel+ e bizinterlinear.nt) já são decodificados via dicionários `morph=1` do usuário; decodificadores de morfologia para o esquema do AT da `ACF 2011+` e do `BSB Interlinear` exibem o código cru até existir dicionário `morph=1` compatível.
 - Alinhamento por posição em "Palavras do versículo" quando o mesmo número Strong cobre várias palavras distintas no texto traduzido (hoje consome a primeira palavra portuguesa disponível na ordem do versículo).
 - Editor de documentos (Nível 2 / futuro): paginação real (A4/Carta), cabeçalho e rodapé com numeração de página, sumário automático e importação de `.docx` para documento rico.
+- Mapa de versificação entre Bíblias na troca de tradução de citações (ex.: Ap 12:18 ausente na tabela canônica KJV de 17 versículos; hoje mantém o texto salvo com selo).
+- Notas de rodapé no editor de documentos ficam para o marco E4c.
+- Cartão de morfologia na aba Léxico ainda exibe códigos RTF crus em alguns dicionários de morfologia (será ajustado posteriormente).

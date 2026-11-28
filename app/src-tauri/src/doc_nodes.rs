@@ -177,9 +177,8 @@ pub fn verse_text(
     interface_language: &str,
 ) -> Result<VerseTextDto, ApiError> {
     ensure_readable_bible(module)?;
-    let book = Book::from_number(book_num).ok_or_else(|| {
-        ApiError::new("invalid_reference", format!("Livro inválido: {book_num}"))
-    })?;
+    let book = Book::from_number(book_num)
+        .ok_or_else(|| ApiError::new("invalid_reference", format!("Livro inválido: {book_num}")))?;
     if chapter == 0 || chapter > book.chapter_count() {
         return Err(ApiError::new(
             "invalid_reference",
@@ -271,9 +270,8 @@ pub fn verse_bibles(
     catalog: &[ModuleInfo],
     book_num: u8,
 ) -> Result<Vec<VerseBibleDto>, ApiError> {
-    let book = Book::from_number(book_num).ok_or_else(|| {
-        ApiError::new("invalid_reference", format!("Livro inválido: {book_num}"))
-    })?;
+    let book = Book::from_number(book_num)
+        .ok_or_else(|| ApiError::new("invalid_reference", format!("Livro inválido: {book_num}")))?;
     let mut out = Vec::new();
     for module in catalog
         .iter()
@@ -414,7 +412,7 @@ fn try_match_ref_at(text: &str, start: usize, lang: Language) -> Option<(usize, 
     let window = &text[start..window_end];
 
     // Exige separador de capítulo:versículo (':' ou '.' entre dígitos) para evitar falsos positivos em prosa.
-    let colon_pos = window.find(|c| c == ':' || c == '.')?;
+    let colon_pos = window.find([':', '.'])?;
     if colon_pos < 2 {
         return None;
     }
@@ -613,7 +611,8 @@ mod tests {
         if !dir.is_dir() {
             return;
         }
-        let lib = rhema_library::Library::new(tempfile::tempdir().expect("tmp").path().join("c.json"));
+        let lib =
+            rhema_library::Library::new(tempfile::tempdir().expect("tmp").path().join("c.json"));
         let catalog = lib.scan(&[dir], |_| {}).expect("scan").modules;
         let rcache = ReaderCache::new(6);
         let scache = StudyCache::new(6);
