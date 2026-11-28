@@ -501,8 +501,8 @@
     void tick().then(() => setTimeout(() => studyPanel?.focusContent(), 0))
   }
 
-  function openEntry(id: string) {
-    strongRequest = { ids: [id], seq: ++strongSequence }
+  function openEntry(id: string, morph?: string | null) {
+    strongRequest = { ids: [id], morph: morph ?? null, seq: ++strongSequence }
     studyTab = 'lexicon'
   }
 
@@ -872,6 +872,7 @@
         onEntry={openEntry}
         onManageFolders={manageFolders}
         onEscape={returnFocus}
+        showCantillation={settings.show_cantillation ?? false}
         bridge={sermonBridge}
         onInsertLexicon={insertLexicon}
       />

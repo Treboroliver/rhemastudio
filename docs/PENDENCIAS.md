@@ -36,4 +36,5 @@
 - Imagens embutidas em RTF na exportação `.twm` (hoje omitidas com aviso e contagem).
 - Exportação de livros gerais (`--kind book` / `.gbk.twm`).
 - Validação manual dos módulos `.twm` gerados diretamente no software theWord.
-- Morfologia nas Bíblias: códigos Robinson (`<WT...>` de KJFiel+ e bizinterlinear.nt) já são decodificados via dicionários `morph=1` do usuário; esquemas não-Robinson (tags morfológicas de AT da ACF 2011+ e esquema próprio da BSB Interlinear) exibem o código cru até existir dicionário `morph=1` compatível.
+- Morfologia nas Bíblias: códigos Robinson (`<WT...>` de KJFiel+ e bizinterlinear.nt) já são decodificados via dicionários `morph=1` do usuário; decodificadores de morfologia para o esquema do AT da `ACF 2011+` e do `BSB Interlinear` exibem o código cru até existir dicionário `morph=1` compatível.
+- Alinhamento por posição em "Palavras do versículo" quando o mesmo número Strong cobre várias palavras distintas no texto traduzido (hoje consome a primeira palavra portuguesa disponível na ordem do versículo).

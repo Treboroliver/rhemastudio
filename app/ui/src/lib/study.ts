@@ -206,6 +206,60 @@ export interface MorphDecodeDto {
 export const morphDecode = (code: string, lang?: string | null) =>
   invoke<MorphDecodeDto>('morph_decode', { code, lang: lang ?? null })
 
+export interface BaseBibleOptionDto {
+  module_id: string
+  title: string
+  abbreviation: string | null
+  lang: string
+  has_morph: boolean
+}
+
+export interface VerseWordDto {
+  position: number
+  original: string | null
+  dir: 'rtl' | 'ltr'
+  transliteration: string | null
+  strong: string
+  morph_code: string | null
+  morph_short: string | null
+  morph_explanation: string | null
+  translation: string | null
+}
+
+export interface UnmatchedTranslationDto {
+  word: string
+  strongs: string[]
+}
+
+export interface VerseWordsDto {
+  book: number
+  chapter: number
+  verse: number
+  mode: 'interlinear' | 'portuguese_only' | 'verse_missing_in_base' | 'no_strong_bible'
+  original_module_id: string | null
+  translation_module_id: string | null
+  available_originals: BaseBibleOptionDto[]
+  available_translations: BaseBibleOptionDto[]
+  words: VerseWordDto[]
+  unmatched_original_count: number
+  unmatched_translations: UnmatchedTranslationDto[]
+}
+
+export const verseWords = (
+  book: number,
+  chapter: number,
+  verse: number,
+  baseOriginal?: string | null,
+  baseTranslation?: string | null
+) =>
+  invoke<VerseWordsDto>('verse_words', {
+    book,
+    chapter,
+    verse,
+    baseOriginal: baseOriginal ?? null,
+    baseTranslation: baseTranslation ?? null
+  })
+
 export const lookupStrong = (strongId: string) =>
   invoke<LexiconEntryDto>('lookup_strong', { strongId })
 
@@ -267,7 +321,7 @@ export interface StrongRequest {
   seq: number
 }
 
-export type StudyTab = 'lexicon' | 'commentary' | 'sermon'
+export type StudyTab = 'lexicon' | 'words' | 'commentary' | 'sermon'
 
 /** Atraso para seguir o versículo selecionado sem consultar a cada tecla de seta. */
 export const COMMENTARY_FOLLOW_DELAY_MS = 150

@@ -2,6 +2,7 @@
   import CommentaryTab from './CommentaryTab.svelte'
   import LexiconTab from './LexiconTab.svelte'
   import SermonTab from './SermonTab.svelte'
+  import WordsTab from './WordsTab.svelte'
   import type { SermonBridge } from './sermonSession'
   import type { ModuleInfo } from './modules'
   import type { NodeActions } from './reader'
@@ -23,9 +24,10 @@
     onToggleExpand?: () => void
     onToggleCommentary: (id: string, enabled: boolean) => void
     onVerse: (target: { book: number; chapter: number; verse: number; moduleId?: string }) => void
-    onEntry: (id: string) => void
+    onEntry: (id: string, morph?: string | null) => void
     onManageFolders: () => void
     onEscape: () => void
+    showCantillation?: boolean
     bridge?: SermonBridge
     onInsertLexicon?: (key: string) => void
   }
@@ -49,14 +51,16 @@
     onEntry,
     onManageFolders,
     onEscape,
+    showCantillation = false,
     bridge,
     onInsertLexicon
   }: Props = $props()
 
   // A aba Referências só aparece na M4b.
-  const tabs: StudyTab[] = ['lexicon', 'commentary', 'sermon']
+  const tabs: StudyTab[] = ['lexicon', 'words', 'commentary', 'sermon']
   const tabKeys: Record<StudyTab, string> = {
     lexicon: 'tabLexicon',
+    words: 'tabWords',
     commentary: 'tabCommentary',
     sermon: 'tabSermon'
   }
@@ -132,6 +136,16 @@
     hidden={tab !== 'lexicon'}
   >
     <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} />
+  </div>
+  <div
+    class="study-body"
+    role="tabpanel"
+    id="study-panel-words"
+    aria-labelledby="study-tab-words"
+    tabindex="-1"
+    hidden={tab !== 'words'}
+  >
+    <WordsTab {t} {selection} active={open && tab === 'words'} {showCantillation} onSelectWord={onEntry} />
   </div>
   <div
     class="study-body"

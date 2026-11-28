@@ -20,8 +20,8 @@ Referências: [plano](06-plano-exegese.md) e [inventário E0](07-inventario-exeg
 - A1.2: concluído — gravador `.twm` de dicionário e comentário a partir da IR (`--out`, RTF Tahoma 10 pt com `\uN?`, `rhema_keys`, links internos/bíblicos, `--problemas`); ver [11-importador-docx.md](11-importador-docx.md).
 - A1.3: pendente — formato próprio apenas se o `.twm` não bastar, e `kind book` (`.gbk.twm`).
 - E2a: concluído — concordância por Strong (`occurrences.sqlite`, `strong_occurrences`, `strong_translations` e seção recolhível `Ocorrências` na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
-- E2b: pendente — interlinear.
-- E3: concluído — decodificação RTF por `\fcharset`/`\cpg`, colunas RTL, isolamento bidi, cantilação opcional, pilha de fontes locais e morfologia (`morph_decode` + cartão na aba Léxico); próximo: E2b; ver [09-indice-lexical.md](09-indice-lexical.md).
+- E2b: concluído — "Palavras do versículo" (`verse_words`, alinhamento por Strong sem glosas interlineares, aba `Palavras` na `StudyPanel`, correção de continuação `\` em `.ont/.nt`); próximo: E4a; ver [09-indice-lexical.md](09-indice-lexical.md).
+- E3: concluído — decodificação RTF por `\fcharset`/`\cpg`, colunas RTL, isolamento bidi, cantilação opcional, pilha de fontes locais e morfologia (`morph_decode` + cartão na aba Léxico); ver [09-indice-lexical.md](09-indice-lexical.md).
 - E4a: pendente — editor rico e persistência.
 - E4b: pendente — nós bíblicos e cartões.
 - E4c: pendente — recursos avançados do editor.
@@ -42,7 +42,7 @@ Referências: [plano](06-plano-exegese.md) e [inventário E0](07-inventario-exeg
 - UI: `FootnoteMarker` não gera mais espaço ao redor da nota (`textContent` == `plain_text`, teste `node-spacing.test.ts`).
 - RVF: `rvf.rs` converte as entradas de VidaNova (110), Strong_AMG2 (32, incl. G3056), BEP (1.181) para `Vec<Node>`; Holman tem 1 entrada RVF com dados NULL. Estrutura estranha vira `degraded` (aviso discreto na interface), nunca erro. Especificação em `docs/02-apendice-schemas.md`.
 - RTF/espaços: a medição (2.000 entradas) mostrou que o conversor não descarta espaços reais; o "espaço perdido" é o delimitador após palavra de controle (RTF). Sem alteração no conversor.
-- Biblioteca: valores de propriedade têm espaços e o sufixo ` <-` removidos (o marcador está no arquivo da BJ, em `lang` e `description`); `CATALOG_VERSION` = 5.
+- Biblioteca: valores de propriedade têm espaços e o sufixo `<-` removidos (o marcador está no arquivo da BJ, em `lang` e `description`); `CATALOG_VERSION` = 5.
 - Abertura `.twm` consulta só chaves selecionadas de `config`, nunca `about`.
 - Comentários seguem paginados por até 60 parágrafos e 8.000 caracteres.
 - Restrições observadas: conteúdo de módulos protegidos não foi aberto; nenhum texto real de módulo foi salvo em código, testes ou documentos.
