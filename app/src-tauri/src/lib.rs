@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use thiserror::Error;
 
+mod doc_nodes;
 mod lex;
 mod reader;
 mod sermon;
@@ -507,6 +508,81 @@ async fn get_chapters(
 }
 
 #[tauri::command]
+fn verse_text(
+    state: State<'_, AppState>,
+    book: u8,
+    chapter: u16,
+    verse_start: u16,
+    verse_end: u16,
+    bible_id: String,
+    show_numbers: Option<bool>,
+) -> Result<doc_nodes::VerseTextDto, ApiError> {
+    let catalog = state
+        .catalog
+        .lock()
+        .map_err(|_| ApiError::internal("catálogo indisponível"))?
+        .clone();
+    let module = catalog
+        .iter()
+        .find(|m| m.id == bible_id)
+        .ok_or_else(|| ApiError::new("module_not_found", "Bíblia não encontrada na biblioteca."))?;
+    let lang = state
+        .settings()
+        .map(|s| s.interface_language)
+        .unwrap_or_else(|_| "pt-BR".into());
+    doc_nodes::verse_text(
+        &state.readers,
+        module,
+        book,
+        chapter,
+        verse_start,
+        verse_end,
+        show_numbers,
+        &lang,
+    )
+}
+
+#[tauri::command]
+fn verse_bibles(
+    state: State<'_, AppState>,
+    book: u8,
+) -> Result<Vec<doc_nodes::VerseBibleDto>, ApiError> {
+    let catalog = state
+        .catalog
+        .lock()
+        .map_err(|_| ApiError::internal("catálogo indisponível"))?
+        .clone();
+    doc_nodes::verse_bibles(&state.readers, &catalog, book)
+}
+
+#[tauri::command]
+fn lexicon_card(
+    state: State<'_, AppState>,
+    module_id: String,
+    key: String,
+    topic_id: Option<i64>,
+) -> Result<doc_nodes::LexiconCardDto, ApiError> {
+    let catalog = state
+        .catalog
+        .lock()
+        .map_err(|_| ApiError::internal("catálogo indisponível"))?
+        .clone();
+    doc_nodes::lexicon_card(&state.study, &catalog, &module_id, &key, topic_id)
+}
+
+#[tauri::command]
+fn detect_references(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<Vec<doc_nodes::DetectedRefDto>, ApiError> {
+    let lang = state
+        .settings()
+        .map(|s| s.interface_language)
+        .unwrap_or_else(|_| "pt-BR".into());
+    doc_nodes::detect_references(&text, &lang)
+}
+
+#[tauri::command]
 fn resolve_reference(text: String, lang: String) -> ResolveDto {
     reader::resolve_reference(&text, &lang)
 }
@@ -916,6 +992,10 @@ pub fn run() {
             get_commentary_index,
             get_commentary_entry,
             resolve_reference,
+            verse_text,
+            verse_bibles,
+            lexicon_card,
+            detect_references,
             book_names,
             set_last_passage,
             sermon::sermon_list,
