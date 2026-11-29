@@ -61,6 +61,7 @@
   }: Props = $props()
 
   let slashOpen = $state(false)
+  let actionsMenuOpen = $state(false)
 
   let docs = $state<DocumentSummaryDto[]>([])
   let listLoading = $state(true)
@@ -486,18 +487,76 @@
         </div>
 
         <div class="doc-header-actions">
-          <button type="button" class="compact-control" aria-pressed={versionsOpen} onclick={() => void openVersions()}>
-            {t('sermonVersions')}
+          <button
+            type="button"
+            class="compact-control doc-overflow-btn"
+            aria-haspopup="menu"
+            aria-expanded={actionsMenuOpen}
+            aria-label={t('docMoreActions')}
+            title={t('docMoreActions')}
+            onclick={() => (actionsMenuOpen = !actionsMenuOpen)}
+            onkeydown={(event) => {
+              if (event.key === 'Escape') actionsMenuOpen = false
+            }}
+          >
+            ⋯
           </button>
-          <button type="button" class="compact-control" onclick={() => void duplicateCurrent()}>
-            {t('sermonDuplicate')}
-          </button>
-          <button type="button" class="compact-control" onclick={() => void toggleArchiveCurrent()}>
-            {activeDoc.archived ? t('sermonUnarchive') : t('sermonArchive')}
-          </button>
-          <button type="button" class="compact-control" onclick={() => (confirmDeleteId = activeDoc?.id ?? null)}>
-            {t('sermonDelete')}
-          </button>
+          {#if actionsMenuOpen}
+            <div
+              class="doc-actions-menu"
+              role="menu"
+              tabindex="-1"
+              aria-label={t('docMoreActions')}
+              onkeydown={(event) => {
+                if (event.key === 'Escape') actionsMenuOpen = false
+              }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class="doc-action-item"
+                onclick={() => {
+                  actionsMenuOpen = false
+                  void openVersions()
+                }}
+              >
+                {t('sermonVersions')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doc-action-item"
+                onclick={() => {
+                  actionsMenuOpen = false
+                  void duplicateCurrent()
+                }}
+              >
+                {t('sermonDuplicate')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doc-action-item"
+                onclick={() => {
+                  actionsMenuOpen = false
+                  void toggleArchiveCurrent()
+                }}
+              >
+                {activeDoc.archived ? t('sermonUnarchive') : t('sermonArchive')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="doc-action-item danger"
+                onclick={() => {
+                  actionsMenuOpen = false
+                  confirmDeleteId = activeDoc?.id ?? null
+                }}
+              >
+                {t('sermonDelete')}
+              </button>
+            </div>
+          {/if}
         </div>
       </header>
 

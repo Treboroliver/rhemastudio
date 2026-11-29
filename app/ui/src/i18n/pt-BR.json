@@ -246,6 +246,7 @@
   "sermonExportError": "Não foi possível exportar o sermão.",
   "sermonExportNeedsSave": "Salve o sermão antes de exportar.",
   "sermonVersions": "Versões anteriores",
+  "docMoreActions": "Mais ações",
   "sermonVersionsEmpty": "Ainda não há cópias de segurança deste sermão.",
   "sermonVersionsError": "Não foi possível carregar as versões anteriores.",
   "sermonRestore": "Restaurar",

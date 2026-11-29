@@ -91,8 +91,9 @@ describe('DocumentWorkspace — autosave, versões e painel da Bíblia', () => {
       { timeout: 1500 }
     )
 
-    // Abre versões e restaura
-    await fireEvent.click(getByRole('button', { name: 'Versões anteriores' }))
+    // Abre versões via menu de transbordo (...) e restaura
+    await fireEvent.click(getByRole('button', { name: 'Mais ações' }))
+    await fireEvent.click(getByRole('menuitem', { name: 'Versões anteriores' }))
     const restoreBtn = await findByText('Restaurar')
     await fireEvent.click(restoreBtn)
 
@@ -229,5 +230,48 @@ describe('DocumentWorkspace — autosave, versões e painel da Bíblia', () => {
     const lexRes = await component.insertLexiconFromStudy('d1', 'G25')
     expect(lexRes.ok).toBe(true)
     await findByText('Definicao sintetica.')
+  })
+
+  it('menu de transbordo (...) agrupa ações secundárias e regras de quebra de linha cobrem 1100..1920px', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/app.css'), 'utf8')
+    expect(css).toMatch(/\.doc-header\s*\{[^}]*flex-wrap:\s*wrap/s)
+    expect(css).toMatch(/\.doc-toolbar\s*\{[^}]*flex-wrap:\s*wrap/s)
+    expect(css).toMatch(/\.doc-meta-fields\s*\{[^}]*flex-wrap:\s*wrap[^}]*min-width:\s*0/s)
+
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'doc_list') return [sampleDoc]
+      if (cmd === 'doc_get') return sampleDoc
+      return null
+    })
+
+    const { getByRole, findByDisplayValue } = render(DocumentWorkspace, {
+      props: {
+        t,
+        language: 'pt-BR',
+        bibleOpen: true,
+        activeBibleId: 'b1',
+        resolveReference: vi.fn(),
+        searchLexicon: vi.fn(),
+        onGoToPassage: vi.fn(),
+        onOpenLexiconEntry: vi.fn(),
+        onToggleBible: vi.fn()
+      }
+    })
+
+    await findByDisplayValue('Documento sintético')
+
+    for (const width of [1100, 1280, 1440, 1920]) {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+      const overflowBtn = getByRole('button', { name: 'Mais ações' })
+      expect(overflowBtn.getAttribute('aria-haspopup')).toBe('menu')
+    }
+
+    await fireEvent.click(getByRole('button', { name: 'Mais ações' }))
+    expect(getByRole('menuitem', { name: 'Versões anteriores' })).toBeTruthy()
+    expect(getByRole('menuitem', { name: 'Duplicar' })).toBeTruthy()
+    expect(getByRole('menuitem', { name: 'Arquivar' })).toBeTruthy()
+    expect(getByRole('menuitem', { name: 'Excluir' })).toBeTruthy()
   })
 })

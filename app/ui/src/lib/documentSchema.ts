@@ -1,4 +1,5 @@
-import { Editor, Mark, Node, mergeAttributes, type Extensions, type JSONContent } from '@tiptap/core'
+import { Editor, Extension, Mark, Node, mergeAttributes, type Extensions, type JSONContent } from '@tiptap/core'
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import Subscript from '@tiptap/extension-subscript'
@@ -884,8 +885,111 @@ export function createDocumentExtensions(callbacks: DocumentNodeCallbacks = {}):
     createBibleQuoteNode(callbacks),
     createLexiconCardNode(callbacks),
     createLiveRefMark(callbacks),
-    createExegeticalNoteNode(callbacks)
+    createExegeticalNoteNode(callbacks),
+    createTrailingParagraphExtension()
   ]
+}
+
+const TRAILING_PARAGRAPH_KEY = new PluginKey('trailingParagraph')
+
+function createTrailingParagraphExtension() {
+  return Extension.create({
+    name: 'trailingParagraph',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: TRAILING_PARAGRAPH_KEY,
+          appendTransaction(_transactions, _oldState, newState) {
+            const { doc, schema } = newState
+            const last = doc.lastChild
+            if (last && last.type.name === 'paragraph') return null
+            const paragraph = schema.nodes.paragraph?.create()
+            if (!paragraph) return null
+            return newState.tr.insert(doc.content.size, paragraph)
+          }
+        })
+      ]
+    },
+    addKeyboardShortcuts() {
+      const moveAfterNode = (afterPos: number) => {
+        return this.editor.commands.command(({ state, tr, dispatch }) => {
+          const { doc, schema } = state
+          const next = doc.nodeAt(afterPos)
+          let targetPos: number
+          if (next && next.isTextblock) {
+            targetPos = afterPos + 1
+          } else {
+            const paragraph = schema.nodes.paragraph?.create()
+            if (!paragraph) return false
+            tr.insert(afterPos, paragraph)
+            targetPos = afterPos + 1
+          }
+          tr.setSelection(TextSelection.near(tr.doc.resolve(targetPos)))
+          if (dispatch) dispatch(tr.scrollIntoView())
+          return true
+        })
+      }
+
+      return {
+        ArrowDown: () => {
+          const { selection } = this.editor.state
+          if (selection instanceof NodeSelection) {
+            return moveAfterNode(selection.to)
+          }
+          const { $from } = selection
+          if (!selection.empty) return false
+          for (let d = $from.depth; d >= 1; d--) {
+            const node = $from.node(d)
+            if (node.type.name === 'exegeticalNote' || node.type.name === 'table') {
+              const endOfBlock = $from.end(d)
+              const atEnd = $from.pos >= endOfBlock - 1
+              if (atEnd) {
+                return moveAfterNode($from.after(d))
+              }
+              return false
+            }
+          }
+          return false
+        },
+        Enter: () => {
+          const { selection } = this.editor.state
+          if (selection instanceof NodeSelection) {
+            return moveAfterNode(selection.to)
+          }
+          const { $from } = selection
+          if (!selection.empty) return false
+          for (let d = $from.depth; d >= 1; d--) {
+            const node = $from.node(d)
+            if (node.type.name === 'exegeticalNote') {
+              const isLastChild = $from.index(d) === node.childCount - 1
+              const parent = $from.parent
+              if (isLastChild && parent.type.name === 'paragraph' && parent.content.size === 0) {
+                return this.editor.commands.command(({ state, tr, dispatch }) => {
+                  const afterNote = $from.after(d)
+                  const paragraph = state.schema.nodes.paragraph?.create()
+                  if (!paragraph) return false
+                  tr.insert(afterNote, paragraph)
+                  if (node.childCount > 1) {
+                    const pFrom = $from.before($from.depth)
+                    const pTo = $from.after($from.depth)
+                    tr.delete(pFrom, pTo)
+                    const mappedAfter = tr.mapping.map(afterNote)
+                    tr.setSelection(TextSelection.near(tr.doc.resolve(mappedAfter + 1)))
+                  } else {
+                    tr.setSelection(TextSelection.near(tr.doc.resolve(afterNote + 1)))
+                  }
+                  if (dispatch) dispatch(tr.scrollIntoView())
+                  return true
+                })
+              }
+              return false
+            }
+          }
+          return false
+        }
+      }
+    }
+  })
 }
 
 /** Exporta texto simples equivalente de cada nó (usado também na futura exportação E4d). */

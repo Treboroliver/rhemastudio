@@ -322,4 +322,84 @@ describe('DocumentEditor & DocumentToolbar', () => {
     await fireEvent.click(liveRefEl)
     expect(goToPassage).toHaveBeenCalledWith({ book: 43, chapter: 3, verse: 16 })
   })
+
+  it('garante parágrafo final após inserir versículo, cartão, nota ou tabela e permite sair com Enter e ArrowDown', async () => {
+    const { createDocumentExtensions } = await import('./documentSchema')
+    const { Editor } = await import('@tiptap/core')
+
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const editor = new Editor({
+      element: host,
+      extensions: createDocumentExtensions({}),
+      content: { type: 'doc', content: [{ type: 'paragraph' }] }
+    })
+
+    // Inserir versículo como único/último bloco -> TrailingParagraph garante parágrafo abaixo
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'bibleQuote',
+          attrs: { reference: 'Jo 3:16', savedText: 'Texto.' }
+        }
+      ]
+    })
+    let json = editor.getJSON()
+    expect(json.content?.at(-1)?.type).toBe('paragraph')
+
+    // Inserir tabela como último bloco -> TrailingParagraph garante parágrafo abaixo
+    editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true })
+    json = editor.getJSON()
+    expect(json.content?.at(-1)?.type).toBe('paragraph')
+
+    // Inserir nota exegética como último bloco -> TrailingParagraph garante parágrafo abaixo
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'exegeticalNote',
+          attrs: { kind: 'note', title: 'Nota' },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Corpo' }] }]
+        }
+      ]
+    })
+    json = editor.getJSON()
+    expect(json.content?.at(-1)?.type).toBe('paragraph')
+
+    // Cursor no fim da nota exegética + ArrowDown sai para o parágrafo abaixo
+    const noteNode = editor.state.doc.firstChild!
+    editor.commands.setTextSelection(noteNode.nodeSize - 2)
+    const arrowHandled = editor.view.someProp('handleKeyDown', (fn) =>
+      fn(editor.view, new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    )
+    expect(arrowHandled).toBe(true)
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph')
+    expect(editor.state.selection.$from.depth).toBe(1)
+
+    // Enter em parágrafo vazio ao fim da nota exegética sai para o parágrafo abaixo
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'exegeticalNote',
+          attrs: { kind: 'note', title: 'Nota' },
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: 'Linha 1' }] },
+            { type: 'paragraph' }
+          ]
+        }
+      ]
+    })
+    const n2 = editor.state.doc.firstChild!
+    editor.commands.setTextSelection(n2.nodeSize - 2)
+    const enterHandled = editor.view.someProp('handleKeyDown', (fn) =>
+      fn(editor.view, new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    )
+    expect(enterHandled).toBe(true)
+    expect(editor.state.selection.$from.depth).toBe(1)
+
+    editor.destroy()
+    host.remove()
+  })
 })

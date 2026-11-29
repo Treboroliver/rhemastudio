@@ -108,7 +108,14 @@
     if (!editor || !onSaveMedia || file.size > MAX_IMAGE_BYTES) return
     const src = await onSaveMedia(file)
     if (src) {
-      editor.chain().focus().setImage({ src, alt: file.name || '' }).run()
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          { type: 'image', attrs: { src, alt: file.name || '' } },
+          { type: 'paragraph' }
+        ])
+        .run()
     }
   }
 
