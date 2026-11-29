@@ -42,3 +42,7 @@
 - Mapa de versificação entre Bíblias na troca de tradução de citações (ex.: Ap 12:18 ausente na tabela canônica KJV de 17 versículos; hoje mantém o texto salvo com selo).
 - Notas de rodapé no editor de documentos ficam para o marco E4c.
 - Cartão de morfologia na aba Léxico ainda exibe códigos RTF crus em alguns dicionários de morfologia (será ajustado posteriormente).
+- Alinhar colunas paralelas do leitor pela versificação.
+- Tela de Créditos no app (incluindo atribuições CC BY 4.0 como STEP Bible).
+- Importar TAHOT e TAGNT como Bíblias originais abertas.
+- Códigos de morfologia do hebraico com rótulos em português.
