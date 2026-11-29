@@ -122,17 +122,16 @@ describe('Seção Ocorrências na aba Léxico (E2a)', () => {
 
     // Resumo, traduções e referência com contagem (2×)
     expect(await screen.findByText('3 versículos · 4 ocorrências')).toBeTruthy()
-    expect(screen.getByText('luz')).toBeTruthy()
+    expect(screen.getAllByText('luz').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Página 1 de 2')).toBeTruthy()
 
-    // Clicar numa referência navega levando a Bíblia selecionada
+    // Clicar numa referência navega na Bíblia ativa sem trocar de Bíblia
     const refBtn = screen.getByRole('button', { name: 'Jo 3:16 (2×)' })
     await fireEvent.click(refBtn)
     expect(onVerse).toHaveBeenCalledWith({
       book: 43,
       chapter: 3,
-      verse: 16,
-      moduleId: 'bible-pt-1'
+      verse: 16
     })
 
     // Paginação

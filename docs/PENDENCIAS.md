@@ -46,10 +46,10 @@
 - Tela de Créditos no app (incluindo atribuições CC BY 4.0 como STEP Bible).
 - Importar TAHOT e TAGNT como Bíblias originais abertas.
 - Códigos de morfologia do hebraico com rótulos em português.
-- A3: pop-up de versículo ao passar o mouse nas referências de léxicos, dicionários, comentários e editor.
-- A3: painéis arrastáveis.
-- A3: tema claro e escuro.
-- A3: formato da coluna interlinear (grego copiável, transliteração em outra cor).
-- A3: BSB Interlinear NT-Grk que não abre capítulo.
-- A3: seletor suspenso de comentários.
-- A3: busca por ocorrências de morfologia.
+- A3b: pop-up de versículo ao passar o mouse nas referências de léxicos, dicionários, comentários e editor (não existe ainda; hoje apenas clique navega na Bíblia ativa).
+- A3b: painéis arrastáveis e seletor suspenso de comentários.
+- A3b: formato da coluna interlinear (grego copiável, transliteração em outra cor) e correção do `BSB Interlinear NT-Grk` que não abre capítulo.
+- A3b: busca por ocorrências de morfologia, códigos de morfologia do hebraico em português e limpeza de RTF cru no cartão de morfologia.
+- A4: tema claro e escuro completo, alinhamento das colunas paralelas pela versificação e tela de Créditos (CC BY 4.0 STEP Bible).
+- E5 (E5.0/E5a/E5b): quadro de pesquisa/diagramas persistente e incorporação no editor.
+- Editor (E4c/E4d): notas de rodapé, exportação/impressão e paginação A4/Carta.

@@ -1795,7 +1795,7 @@ mod tests {
         generate_synthetic_study_dictionary_twm(&p_strong).unwrap();
 
         let catalog = rhema_library::Library::new(dir.path())
-            .scan(&[mods.clone()], |_| {})
+            .scan(std::slice::from_ref(&mods), |_| {})
             .unwrap()
             .modules;
         let state = LexState::new(dir.path());
