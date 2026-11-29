@@ -378,5 +378,18 @@
   "docSlashLexicon": "Cartão de léxico",
   "docSlashLiveRef": "Referência viva",
   "docSlashNote": "Nota exegética",
-  "docNoOpenDocument": "Abra um documento no modo Documento para inserir o versículo."
+  "docNoOpenDocument": "Abra um documento no modo Documento para inserir o versículo.",
+  "docAutoDetectRefs": "Detectar referências automaticamente ao digitar e colar",
+  "docAutoDetectRefsShort": "Auto",
+  "ctxMenuLabel": "Menu de contexto",
+  "ctxCopyVerse": "Copiar versículo",
+  "ctxCopySelection": "Copiar seleção",
+  "ctxVerseCopied": "Versículo copiado.",
+  "ctxSelectionCopied": "Seleção copiada.",
+  "ctxCopyError": "Não foi possível copiar para a área de transferência.",
+  "ctxSearchBy": "Buscar por",
+  "ctxSearchOriginal": "Texto grego ou hebraico",
+  "ctxSearchStrong": "Número Strong",
+  "ctxSearchPortuguese": "Palavra em português",
+  "ctxSearchMorph": "Dados morfológicos"
 }

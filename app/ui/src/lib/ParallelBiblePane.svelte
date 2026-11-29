@@ -3,6 +3,7 @@
   import NodeView from './NodeView.svelte'
   import { GREEK_FONT_OPTIONS, HEBREW_FONT_OPTIONS } from './appearance'
   import { detectColumnScript } from './bidi'
+  import { extractContextTarget, isContextMenuShortcut, type ContextTargetInfo } from './contextMenu'
   import type { AppSettings, ModuleInfo } from './modules'
   import type { AlignedChaptersDto, ApiError } from './reader'
 
@@ -41,6 +42,7 @@
     onHebrewFontChange?: (font: string) => void
     onThemeChange: (theme: AppSettings['theme']) => void
     onStrong?: (ids: string[], element: HTMLElement, morph?: string | null) => void
+    onContextMenu?: (info: ContextTargetInfo) => void
   }
 
   let {
@@ -77,7 +79,8 @@
     onGreekFontChange,
     onHebrewFontChange,
     onThemeChange,
-    onStrong
+    onStrong,
+    onContextMenu
   }: Props = $props()
 
   const nodeActions = {
@@ -167,6 +170,11 @@
   }
 
   function onRowKeydown(event: KeyboardEvent, number: number) {
+    if (onContextMenu && isContextMenuShortcut(event)) {
+      event.preventDefault()
+      onContextMenu(extractContextTarget(event, 'bible'))
+      return
+    }
     if (event.target !== event.currentTarget || !aligned) return
     const first = aligned.rows[0]?.number ?? number
     const last = aligned.rows[aligned.rows.length - 1]?.number ?? number
@@ -330,12 +338,19 @@
               data-verse={row.number}
               onclick={() => selectVerse(row.number)}
               onkeydown={(event) => onRowKeydown(event, row.number)}
+              oncontextmenu={(event) => {
+                if (!onContextMenu) return
+                event.preventDefault()
+                selectVerse(row.number)
+                onContextMenu(extractContextTarget(event, 'bible'))
+              }}
             >
               {#each visibleColumns as { module, index } (module.id)}
                 {@const nodes = row.columns[index]}
                 {@const script = columnScripts[index] ?? 'other'}
                 <div
                   class="parallel-cell"
+                  data-bible-id={module.id}
                   class:missing-verse={nodes === null || nodes === undefined}
                   class:script-heb={script === 'heb'}
                   class:script-grc={script === 'grc'}

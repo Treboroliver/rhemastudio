@@ -41,6 +41,7 @@ export interface AppSettings {
   show_cantillation?: boolean
   greek_font?: string
   hebrew_font?: string
+  auto_detect_references?: boolean
 }
 
 export function isReady(module: ModuleInfo): boolean {

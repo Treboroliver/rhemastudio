@@ -740,3 +740,25 @@ textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; 
 }
 .doc-slash-meta { font-size: 11px; color: var(--muted); }
 .doc-slash-empty { padding: 8px 10px; font-size: 12px; color: var(--muted); }
+
+/* Auto-detect toggle & Custom Context Menu (E4b+) */
+.doc-auto-detect-toggle {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 4px;
+  font-size: 11px; color: var(--muted); cursor: pointer;
+}
+.rhema-ctx-menu, .rhema-ctx-submenu {
+  position: fixed; z-index: 120; min-width: 210px; padding: 4px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel); box-shadow: var(--shadow-dialog);
+}
+.rhema-ctx-row { position: relative; }
+.rhema-ctx-submenu { position: absolute; top: -4px; left: calc(100% + 4px); min-width: 220px; }
+.rhema-ctx-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-strong); text-align: left; font-size: 13px; cursor: pointer;
+}
+.rhema-ctx-item:hover:not(:disabled), .rhema-ctx-item.active:not(:disabled) {
+  background: var(--selected-bg); color: var(--accent-text);
+}
+.rhema-ctx-item:disabled { opacity: .45; cursor: default; }

@@ -3,6 +3,7 @@
   import { Editor, type JSONContent } from '@tiptap/core'
   import DocumentToolbar from './DocumentToolbar.svelte'
   import {
+    AUTO_DETECT_DEBOUNCE_MS,
     countWordsInDoc,
     createDocumentExtensions,
     detectAndMarkReferences,
@@ -29,6 +30,9 @@
     readonly?: boolean
     nodeCallbacks?: DocumentNodeCallbacks
     onDetectRefsFn?: (text: string) => Promise<DetectedRefDto[]>
+    autoDetectRefs?: boolean
+    onToggleAutoDetectRefs?: () => void
+    autoDetectDebounceMs?: number
     onChange?: (doc: JSONContent) => void
     onRetrySave?: () => void
     onSaveMedia?: (file: File) => Promise<string | null>
@@ -42,6 +46,9 @@
     readonly = false,
     nodeCallbacks,
     onDetectRefsFn,
+    autoDetectRefs = true,
+    onToggleAutoDetectRefs,
+    autoDetectDebounceMs = AUTO_DETECT_DEBOUNCE_MS,
     onChange,
     onRetrySave,
     onSaveMedia,
@@ -54,6 +61,41 @@
   let wordCount = $state(0)
   let detectNotice = $state<string | null>(null)
   let suppressEmit = false
+  let applyingAutoDetect = false
+  let autoDetectTimer: ReturnType<typeof setTimeout> | undefined
+  let lastEditedBlock: { from: number; to: number } | null = null
+
+  async function autoDetectInRange(range?: { from: number; to: number }) {
+    if (!editor || !onDetectRefsFn || !autoDetectRefs || applyingAutoDetect) return
+    applyingAutoDetect = true
+    try {
+      await detectAndMarkReferences(editor, onDetectRefsFn, 'document', range)
+    } catch {
+      // Silencioso na detecção automática para nunca atrapalhar a digitação.
+    } finally {
+      applyingAutoDetect = false
+    }
+  }
+
+  function currentBlockRange(ed: Editor): { from: number; to: number } | null {
+    const { $from: fromPos } = ed.state.selection
+    if (fromPos.depth < 1) return null
+    return { from: fromPos.before(fromPos.depth), to: fromPos.after(fromPos.depth) }
+  }
+
+  function scheduleAutoDetect(ed: Editor) {
+    if (!autoDetectRefs || !onDetectRefsFn || applyingAutoDetect) return
+    const range = currentBlockRange(ed)
+    if (!range) return
+    lastEditedBlock = range
+    clearTimeout(autoDetectTimer)
+    autoDetectTimer = setTimeout(() => {
+      autoDetectTimer = undefined
+      const target = lastEditedBlock
+      lastEditedBlock = null
+      if (target) void autoDetectInRange(target)
+    }, autoDetectDebounceMs)
+  }
 
   async function insertImageFile(file: File) {
     if (!editor || !onSaveMedia || file.size > MAX_IMAGE_BYTES) return
@@ -138,16 +180,20 @@
         },
         handlePaste(_view, event) {
           const items = event.clipboardData?.items
-          if (!items || !onSaveMedia) return false
-          for (const item of Array.from(items)) {
-            if (item.kind === 'file' && item.type.startsWith('image/')) {
-              const file = item.getAsFile()
-              if (file && file.size <= MAX_IMAGE_BYTES) {
-                event.preventDefault()
-                void insertImageFile(file)
-                return true
+          if (items && onSaveMedia) {
+            for (const item of Array.from(items)) {
+              if (item.kind === 'file' && item.type.startsWith('image/')) {
+                const file = item.getAsFile()
+                if (file && file.size <= MAX_IMAGE_BYTES) {
+                  event.preventDefault()
+                  void insertImageFile(file)
+                  return true
+                }
               }
             }
+          }
+          if (autoDetectRefs && onDetectRefsFn) {
+            setTimeout(() => void autoDetectInRange(), 0)
           }
           return false
         }
@@ -155,16 +201,31 @@
       onTransaction() {
         revision += 1
       },
+      onSelectionUpdate({ editor: ed }) {
+        if (!autoDetectRefs || !onDetectRefsFn || !lastEditedBlock) return
+        const cur = currentBlockRange(ed)
+        if (!cur || cur.from !== lastEditedBlock.from) {
+          clearTimeout(autoDetectTimer)
+          autoDetectTimer = undefined
+          const target = lastEditedBlock
+          lastEditedBlock = null
+          void autoDetectInRange(target)
+        }
+      },
       onUpdate({ editor: ed }) {
         const json = ed.getJSON()
         wordCount = countWordsInDoc(json)
-        if (!suppressEmit) onChange?.(json)
+        if (!suppressEmit) {
+          onChange?.(json)
+          if (!applyingAutoDetect) scheduleAutoDetect(ed)
+        }
       }
     })
     editor = instance
   })
 
   onDestroy(() => {
+    clearTimeout(autoDetectTimer)
     editor?.destroy()
     editor = null
   })
@@ -257,6 +318,8 @@
     {t}
     onInsertImageFile={onSaveMedia ? insertImageFile : undefined}
     onDetectReferences={onDetectRefsFn ? async () => { await runDetectReferences() } : undefined}
+    {autoDetectRefs}
+    {onToggleAutoDetectRefs}
   />
   {#if detectNotice}
     <div class="doc-notice" role="status">{detectNotice}</div>

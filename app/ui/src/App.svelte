@@ -11,6 +11,10 @@
   import CommandBar from './lib/CommandBar.svelte'
   import SermonPicker from './lib/SermonPicker.svelte'
   import DocumentWorkspace from './lib/DocumentWorkspace.svelte'
+  import ContextMenu from './lib/ContextMenu.svelte'
+  import type { ContextMenuItem, ContextTargetInfo } from './lib/contextMenu'
+  import { verseText } from './lib/documents'
+  import { lookupStrong } from './lib/study'
   import {
     getLexiconSnapshot,
     getVerseSnapshot,
@@ -74,7 +78,8 @@
     study_panel_expanded: false,
     show_cantillation: false,
     greek_font: 'auto',
-    hebrew_font: 'auto'
+    hebrew_font: 'auto',
+    auto_detect_references: true
   }
 
   let settings = $state<AppSettings>(defaults)
@@ -105,6 +110,9 @@
   let strongRequest = $state<StrongRequest | null>(null)
   let lexEntryRequest = $state<LexEntryRequest | null>(null)
   let lexEntrySequence = 0
+  let lexSearchRequest = $state<{ query: string; seq: number } | null>(null)
+  let lexSearchSequence = 0
+  let contextMenu = $state<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   let studyPanel = $state<ReturnType<typeof StudyPanel> | null>(null)
   let strongAnchor: HTMLElement | null = null
   let panelReturnFocus: HTMLElement | null = null
@@ -697,6 +705,131 @@
     }
   }
 
+  function searchLexiconTerm(query: string) {
+    const trimmed = query.trim()
+    if (!trimmed) return
+    setStudyOpen(true)
+    studyTab = 'lexicon'
+    lexSearchRequest = { query: trimmed, seq: ++lexSearchSequence }
+  }
+
+  async function copyToClipboard(text: string, okKey: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      showToast(t(okKey), false)
+    } catch {
+      showToast(t('ctxCopyError'), true)
+    }
+  }
+
+  function openContextMenu(info: ContextTargetInfo) {
+    const items: ContextMenuItem[] = []
+    const targetBibleId = info.bibleId ?? activeBibleId ?? parallelBibles[0]?.id ?? null
+    const targetVerse = info.verseNumber ?? passage?.verse ?? null
+
+    if (info.source === 'bible' && passage && targetVerse !== null && targetBibleId) {
+      const book = passage.book
+      const chapter = passage.chapter
+      items.push({
+        id: 'copy-verse',
+        label: t('ctxCopyVerse'),
+        action: () => {
+          void (async () => {
+            try {
+              const res = await verseText({
+                book,
+                chapter,
+                verseStart: targetVerse,
+                verseEnd: targetVerse,
+                bibleId: targetBibleId,
+                showNumbers: false
+              })
+              if (res.status === 'missing') {
+                showToast(t('sermonVerseMissing'), true)
+                return
+              }
+              await copyToClipboard(`“${res.text}” — ${res.reference_label} (${res.bible_abbr})`, 'ctxVerseCopied')
+            } catch {
+              showToast(t('sermonVerseError'), true)
+            }
+          })()
+        }
+      })
+    }
+
+    if (info.selectedText) {
+      items.push({
+        id: 'copy-selection',
+        label: t('ctxCopySelection'),
+        action: () => void copyToClipboard(info.selectedText, 'ctxSelectionCopied')
+      })
+    }
+
+    if (info.source === 'bible' && passage && targetVerse !== null && targetBibleId) {
+      items.push({
+        id: 'insert-sermon',
+        label: t('insertIntoSermon'),
+        action: () => {
+          selectVerse(targetVerse)
+          insertSelectedVerse()
+        }
+      })
+    }
+
+    if (info.strongIds.length > 0) {
+      const primaryStrong = info.strongIds[0]
+      const searchSub: ContextMenuItem[] = [
+        {
+          id: 'search-original',
+          label: t('ctxSearchOriginal'),
+          action: () => {
+            if (info.isOriginalScript && info.wordText) {
+              searchLexiconTerm(info.wordText)
+            } else {
+              void (async () => {
+                try {
+                  const entry = await lookupStrong(primaryStrong)
+                  searchLexiconTerm(entry.original_word || primaryStrong)
+                } catch {
+                  searchLexiconTerm(primaryStrong)
+                }
+              })()
+            }
+          }
+        },
+        {
+          id: 'search-strong',
+          label: `${t('ctxSearchStrong')} (${primaryStrong})`,
+          action: () => searchLexiconTerm(primaryStrong)
+        }
+      ]
+      if (!info.isOriginalScript && info.wordText) {
+        searchSub.push({
+          id: 'search-portuguese',
+          label: `${t('ctxSearchPortuguese')} (“${info.wordText}”)`,
+          action: () => searchLexiconTerm(info.wordText)
+        })
+      }
+      if (info.morph) {
+        const morphVal = info.morph
+        searchSub.push({
+          id: 'search-morph',
+          label: `${t('ctxSearchMorph')} (${morphVal})`,
+          action: () => searchLexiconTerm(morphVal)
+        })
+      }
+      items.push({
+        id: 'search-by',
+        label: t('ctxSearchBy'),
+        submenu: searchSub
+      })
+    }
+
+    if (items.length > 0) {
+      contextMenu = { x: info.x, y: info.y, items }
+    }
+  }
+
   async function toggleCommentary(id: string, enabled: boolean) {
     const wanted = new Set(activeCommentaryIds)
     if (enabled) wanted.add(id)
@@ -926,6 +1059,7 @@
           onThemeChange={(theme) => void saveSettings({ theme })}
           onStrong={openStrong}
           onInsert={insertSelectedVerse}
+          onContextMenu={openContextMenu}
         />
       {:else}
         {#if docBibleOpen}
@@ -965,6 +1099,7 @@
               onThemeChange={(theme) => void saveSettings({ theme })}
               onStrong={openStrong}
               onInsert={insertSelectedVerse}
+              onContextMenu={openContextMenu}
             />
           </div>
         {/if}
@@ -978,6 +1113,10 @@
           searchLexicon={lexSearch}
           onGoToPassage={(target) => void openVerse({ book: target.book, chapter: target.chapter, verse: target.verse ?? 1 })}
           onOpenLexiconEntry={openLexiconFromDoc}
+          autoDetectRefs={settings.auto_detect_references ?? true}
+          onToggleAutoDetectRefs={() =>
+            void saveSettings({ auto_detect_references: !(settings.auto_detect_references ?? true) })
+          }
           onToggleBible={() => (docBibleOpen = !docBibleOpen)}
         />
       {/if}
@@ -991,6 +1130,7 @@
         tab={studyTab}
         {strongRequest}
         {lexEntryRequest}
+        {lexSearchRequest}
         selection={verseSelection}
         commentaries={commentaryModules}
         activeCommentaryIds={activeCommentaryIds}
@@ -1008,8 +1148,18 @@
         showCantillation={settings.show_cantillation ?? false}
         bridge={sermonBridge}
         onInsertLexicon={insertLexicon}
+        onCommentaryContextMenu={openContextMenu}
       />
     </main>
+    {#if contextMenu}
+      <ContextMenu
+        x={contextMenu.x}
+        y={contextMenu.y}
+        items={contextMenu.items}
+        {t}
+        onClose={() => (contextMenu = null)}
+      />
+    {/if}
     {#if pickerRequest}
       <SermonPicker {t} onPick={answerPicker} onCancel={() => answerPicker(null)} />
     {/if}

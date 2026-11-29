@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import RichContent from './RichContent.svelte'
+  import { extractContextTarget, isContextMenuShortcut, type ContextTargetInfo } from './contextMenu'
   import type { ModuleInfo } from './modules'
   import { asApiError, type NodeActions, type UiNode } from './reader'
   import {
@@ -24,6 +25,7 @@
     onVerse: NonNullable<NodeActions['onVerse']>
     onEntry: NonNullable<NodeActions['onEntry']>
     onManageFolders: () => void
+    onContextMenu?: (info: ContextTargetInfo) => void
   }
 
   interface PageState {
@@ -35,7 +37,19 @@
     errorCode: string | null
   }
 
-  let { t, selection, commentaries, activeIds, active = true, onToggle, onVerse, onEntry, onManageFolders }: Props = $props()
+  let { t, selection, commentaries, activeIds, active = true, onToggle, onVerse, onEntry, onManageFolders, onContextMenu }: Props = $props()
+
+  function handleContext(event: MouseEvent) {
+    if (!onContextMenu) return
+    event.preventDefault()
+    onContextMenu(extractContextTarget(event, 'commentary'))
+  }
+
+  function handleContextKey(event: KeyboardEvent) {
+    if (!onContextMenu || !isContextMenuShortcut(event)) return
+    event.preventDefault()
+    onContextMenu(extractContextTarget(event, 'commentary'))
+  }
 
   let index = $state<CommentaryIndexDto | null>(null)
   let indexError = $state<string | null>(null)
@@ -171,7 +185,8 @@
     {:else if !index}
       <p class="panel-empty" role="status">{t('commentaryLoading')}</p>
     {:else}
-      <div class="commentary-results" aria-busy={loading}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="commentary-results" aria-busy={loading} oncontextmenu={handleContext} onkeydown={handleContextKey}>
         {#if totalEntries === 0 && !hasModuleErrors}
           <p class="panel-empty" role="status">{t('commentaryEmpty')}</p>
         {/if}

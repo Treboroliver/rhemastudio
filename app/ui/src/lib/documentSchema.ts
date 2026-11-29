@@ -918,21 +918,36 @@ export function docNodeToPlainText(node: JSONContent | null | undefined): string
   return ''
 }
 
+export const AUTO_DETECT_DEBOUNCE_MS = 800
+
 /**
- * Detecta referências bíblicas via `detectFn` (backend `rhema-refs`) na seleção ou
- * no documento inteiro e aplica a marca `liveRef`. Devolve o total convertido.
+ * Detecta referências bíblicas via `detectFn` (backend `rhema-refs`) na seleção,
+ * em uma faixa específica ou no documento inteiro e aplica a marca `liveRef`.
+ * Ignora trechos já dentro de `link` ou `liveRef` (e nós atom como `bibleQuote`).
+ * Dispara uma única transação ProseMirror para que Ctrl+Z desfaça a conversão.
  */
 export async function detectAndMarkReferences(
   editor: Editor,
   detectFn: (text: string) => Promise<DetectedRefDto[]>,
-  scope: 'selection' | 'document' = 'document'
+  scope: 'selection' | 'document' = 'document',
+  rangeOverride?: { from: number; to: number }
 ): Promise<number> {
   const { state } = editor
   const liveRefMark = state.schema.marks.liveRef
+  const linkMark = state.schema.marks.link
   if (!liveRefMark) return 0
 
-  const from = scope === 'selection' && !state.selection.empty ? state.selection.from : 0
-  const to = scope === 'selection' && !state.selection.empty ? state.selection.to : state.doc.content.size
+  const docSize = state.doc.content.size
+  const from = rangeOverride
+    ? Math.max(0, Math.min(rangeOverride.from, docSize))
+    : scope === 'selection' && !state.selection.empty
+      ? state.selection.from
+      : 0
+  const to = rangeOverride
+    ? Math.max(from, Math.min(rangeOverride.to, docSize))
+    : scope === 'selection' && !state.selection.empty
+      ? state.selection.to
+      : docSize
 
   const textBlocks: { pos: number; text: string }[] = []
   state.doc.nodesBetween(from, to, (node, pos) => {
@@ -943,14 +958,28 @@ export async function detectAndMarkReferences(
     return true
   })
 
-  let converted = 0
-  let tr = state.tr
+  if (textBlocks.length === 0) return 0
+
+  const foundPerBlock: { pos: number; refs: DetectedRefDto[] }[] = []
   for (const block of textBlocks) {
     const found = await detectFn(block.text)
-    for (const ref of found) {
+    if (found.length > 0) foundPerBlock.push({ pos: block.pos, refs: found })
+  }
+  if (foundPerBlock.length === 0) return 0
+
+  // Revalida sobre o estado atual do editor após as chamadas assíncronas.
+  const currentState = editor.state
+  const curSize = currentState.doc.content.size
+  let converted = 0
+  let tr = currentState.tr
+  for (const block of foundPerBlock) {
+    for (const ref of block.refs) {
       const markFrom = block.pos + ref.start_utf16
       const markTo = block.pos + ref.end_utf16
-      if (markFrom < from || markTo > to || markFrom >= markTo) continue
+      if (markFrom < from || markTo > Math.min(to, curSize) || markFrom >= markTo) continue
+      if (currentState.doc.textBetween(markFrom, markTo, '') !== ref.raw) continue
+      if (linkMark && currentState.doc.rangeHasMark(markFrom, markTo, linkMark)) continue
+      if (currentState.doc.rangeHasMark(markFrom, markTo, liveRefMark)) continue
       const attrs = validateLiveRefAttrs({
         reference: ref.reference_label,
         book: ref.book,

@@ -9,9 +9,19 @@
     t: (key: string, values?: Record<string, string | number>) => string
     onInsertImageFile?: (file: File) => Promise<void>
     onDetectReferences?: () => Promise<void>
+    autoDetectRefs?: boolean
+    onToggleAutoDetectRefs?: () => void
   }
 
-  let { editor, revision, t, onInsertImageFile, onDetectReferences }: Props = $props()
+  let {
+    editor,
+    revision,
+    t,
+    onInsertImageFile,
+    onDetectReferences,
+    autoDetectRefs = true,
+    onToggleAutoDetectRefs
+  }: Props = $props()
 
   let linkPromptOpen = $state(false)
   let linkUrl = $state('')
@@ -446,6 +456,16 @@
       >
         {t('docDetectRefsShort')}
       </button>
+      {#if onToggleAutoDetectRefs}
+        <label class="doc-auto-detect-toggle" title={t('docAutoDetectRefs')}>
+          <input
+            type="checkbox"
+            checked={autoDetectRefs}
+            onchange={() => onToggleAutoDetectRefs?.()}
+          />
+          <span>{t('docAutoDetectRefsShort')}</span>
+        </label>
+      {/if}
     </div>
   {/if}
 </div>

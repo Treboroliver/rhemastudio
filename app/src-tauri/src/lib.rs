@@ -29,6 +29,10 @@ fn legacy_schema_version() -> u32 {
     1
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LastPassage {
     pub book: u8,
@@ -60,6 +64,8 @@ pub struct AppSettings {
     pub show_cantillation: bool,
     pub greek_font: String,
     pub hebrew_font: String,
+    #[serde(default = "default_true")]
+    pub auto_detect_references: bool,
 }
 
 impl Default for AppSettings {
@@ -83,6 +89,7 @@ impl Default for AppSettings {
             show_cantillation: false,
             greek_font: "auto".to_string(),
             hebrew_font: "auto".to_string(),
+            auto_detect_references: true,
         }
     }
 }
@@ -522,14 +529,17 @@ fn verse_text(
         .lock()
         .map_err(|_| ApiError::internal("catálogo indisponível"))?
         .clone();
-    let module = catalog
+    let requested = catalog
         .iter()
         .find(|m| m.id == bible_id)
         .ok_or_else(|| ApiError::new("module_not_found", "Bíblia não encontrada na biblioteca."))?;
-    let lang = state
-        .settings()
-        .map(|s| s.interface_language)
-        .unwrap_or_else(|_| "pt-BR".into());
+    let settings = state.settings().unwrap_or_default();
+    let module = doc_nodes::resolve_clean_bible(
+        requested,
+        &catalog,
+        &settings.selected_bible_ids,
+        settings.default_bible_id.as_deref(),
+    );
     doc_nodes::verse_text(
         &state.readers,
         module,
@@ -538,7 +548,7 @@ fn verse_text(
         verse_start,
         verse_end,
         show_numbers,
-        &lang,
+        &settings.interface_language,
     )
 }
 
@@ -787,10 +797,17 @@ async fn get_verse_snapshot(
 ) -> Result<snapshot::VerseSnapshotDto, ApiError> {
     let range = range.to_range()?;
     let (catalog, settings) = study_snapshot(&state)?;
-    let module = catalog
-        .into_iter()
+    let requested = catalog
+        .iter()
         .find(|module| module.id == module_id)
         .ok_or_else(|| ApiError::new("module_not_found", "Módulo não encontrado na biblioteca."))?;
+    let module = doc_nodes::resolve_clean_bible(
+        requested,
+        &catalog,
+        &settings.selected_bible_ids,
+        settings.default_bible_id.as_deref(),
+    )
+    .clone();
     let readers = Arc::clone(&state.readers);
     tauri::async_runtime::spawn_blocking(move || {
         snapshot::verse_snapshot(&readers, &module, range, &settings.interface_language)

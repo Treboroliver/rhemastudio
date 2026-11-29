@@ -33,6 +33,7 @@
     books?: { number: number; abbreviation: string; name?: string }[];
     request: StrongRequest | null;
     entryRequest?: LexEntryRequest | null;
+    searchRequest?: { query: string; seq: number } | null;
     active?: boolean;
     onVerse: (target: {
       book: number;
@@ -88,6 +89,7 @@
     books = [],
     request,
     entryRequest = null,
+    searchRequest = null,
     active = true,
     onVerse,
     onManageFolders,
@@ -118,6 +120,16 @@
   let searchResult = $state<LexSearchDto | null>(null);
   let searchErrorCode = $state<string | null>(null);
   let searchOpen = $state(false);
+  let lastSearchReqSeq = 0;
+
+  $effect(() => {
+    const req = searchRequest;
+    if (!req || req.seq === lastSearchReqSeq) return;
+    lastSearchReqSeq = req.seq;
+    searchQuery = req.query;
+    searchOpen = true;
+    untrack(() => void runSearch(req.query));
+  });
   let activeHit = $state(0);
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let searchSeq = 0;

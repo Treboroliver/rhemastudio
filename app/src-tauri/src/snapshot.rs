@@ -79,7 +79,7 @@ fn verse_plain_text(nodes: &[Node]) -> String {
     let mut out = String::new();
     for node in nodes {
         match node {
-            Node::Heading(..) => {}
+            Node::Heading(..) | Node::Note(..) => {}
             Node::Paragraph | Node::LineBreak => out.push(' '),
             other => out.push_str(&other.to_plain_text()),
         }

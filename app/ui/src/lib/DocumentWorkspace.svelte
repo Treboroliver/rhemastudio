@@ -38,6 +38,8 @@
     searchLexicon?: (query: string, limit?: number) => Promise<LexSearchDto>
     onGoToPassage?: (target: { book: number; chapter: number; verse: number | null }) => void
     onOpenLexiconEntry?: (moduleId: string, key: string) => void
+    autoDetectRefs?: boolean
+    onToggleAutoDetectRefs?: () => void
     onToggleBible: () => void
   }
 
@@ -50,6 +52,8 @@
     searchLexicon,
     onGoToPassage,
     onOpenLexiconEntry,
+    autoDetectRefs = true,
+    onToggleAutoDetectRefs,
     onToggleBible
   }: Props = $props()
 
@@ -554,6 +558,8 @@
             openLexiconEntry: onOpenLexiconEntry
           }}
           onDetectRefsFn={detectReferences}
+          {autoDetectRefs}
+          {onToggleAutoDetectRefs}
           onChange={onEditorChange}
           onRetrySave={() => void flushSave()}
           onSaveMedia={docSaveMediaFile}

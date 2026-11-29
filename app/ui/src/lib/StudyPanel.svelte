@@ -7,6 +7,7 @@
   import type { ModuleInfo } from './modules'
   import type { NodeActions } from './reader'
   import type { LexEntryRequest, StrongRequest, StudyTab } from './study'
+  import type { ContextTargetInfo } from './contextMenu'
 
   interface Props {
     t: (key: string, values?: Record<string, string | number>) => string
@@ -17,6 +18,7 @@
     tab: StudyTab
     strongRequest: StrongRequest | null
     lexEntryRequest?: LexEntryRequest | null
+    lexSearchRequest?: { query: string; seq: number } | null
     selection: { book: number; chapter: number; verse: number } | null
     commentaries: ModuleInfo[]
     activeCommentaryIds: string[]
@@ -30,6 +32,7 @@
     showCantillation?: boolean
     bridge?: SermonBridge
     onInsertLexicon?: (key: string) => void
+    onCommentaryContextMenu?: (info: ContextTargetInfo) => void
   }
 
   let {
@@ -41,6 +44,7 @@
     tab,
     strongRequest,
     lexEntryRequest = null,
+    lexSearchRequest = null,
     selection,
     commentaries,
     activeCommentaryIds,
@@ -53,7 +57,8 @@
     onEscape,
     showCantillation = false,
     bridge,
-    onInsertLexicon
+    onInsertLexicon,
+    onCommentaryContextMenu
   }: Props = $props()
 
   // A aba Referências só aparece na M4b.
@@ -135,7 +140,7 @@
     tabindex="-1"
     hidden={tab !== 'lexicon'}
   >
-    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} />
+    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} searchRequest={lexSearchRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} />
   </div>
   <div
     class="study-body"
@@ -165,6 +170,7 @@
       {onVerse}
       {onEntry}
       {onManageFolders}
+      onContextMenu={onCommentaryContextMenu}
     />
   </div>
   <div

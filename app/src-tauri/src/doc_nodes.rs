@@ -74,12 +74,78 @@ fn verse_plain_text(nodes: &[Node]) -> String {
     let mut out = String::new();
     for node in nodes {
         match node {
-            Node::Heading(..) => {}
+            Node::Heading(..) | Node::Note(..) => {}
             Node::Paragraph | Node::LineBreak => out.push(' '),
             other => out.push_str(&other.to_plain_text()),
         }
     }
     collapse_spaces(&out)
+}
+
+/// Detecta Bíblias interlineares (cujas glosas não devem ser inseridas como texto de citação).
+pub fn is_interlinear_bible(module: &ModuleInfo) -> bool {
+    let title = module.title.to_ascii_lowercase();
+    let abbr = module
+        .abbreviation
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let file = module
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    title.contains("interlinear")
+        || title.contains("interlin")
+        || abbr.contains("interlin")
+        || file.contains("interlinear")
+        || file.contains("interlin")
+}
+
+fn is_portuguese_clean_bible(module: &ModuleInfo) -> bool {
+    if module.kind != ModuleKind::Bible
+        || module.state != ModuleState::Ready
+        || is_interlinear_bible(module)
+    {
+        return false;
+    }
+    let lang = module
+        .language
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    lang.starts_with("pt") || lang.starts_with("por")
+}
+
+/// Se a Bíblia pedida for interlinear, substitui pela Bíblia em português escolhida pelo usuário
+/// (paralela ativa, padrão ou primeira Bíblia em português pronta) para nunca inserir glosas.
+pub fn resolve_clean_bible<'a>(
+    requested: &'a ModuleInfo,
+    catalog: &'a [ModuleInfo],
+    selected_ids: &[String],
+    default_id: Option<&str>,
+) -> &'a ModuleInfo {
+    if !is_interlinear_bible(requested) {
+        return requested;
+    }
+    for id in selected_ids {
+        if let Some(m) = catalog.iter().find(|m| m.id == *id)
+            && is_portuguese_clean_bible(m)
+        {
+            return m;
+        }
+    }
+    if let Some(def) = default_id
+        && let Some(m) = catalog.iter().find(|m| m.id == def)
+        && is_portuguese_clean_bible(m)
+    {
+        return m;
+    }
+    catalog
+        .iter()
+        .find(|m| is_portuguese_clean_bible(m))
+        .unwrap_or(requested)
 }
 
 fn ui_nodes_plain_text(nodes: &[UiNode], out: &mut String) {
@@ -599,6 +665,29 @@ mod tests {
             let sliced = String::from_utf16(&u16s[item.start_utf16..item.end_utf16]).expect("u16");
             assert_eq!(sliced, item.raw);
         }
+    }
+
+    #[test]
+    fn interlinear_bible_resolves_to_chosen_portuguese_bible() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pt = write_synthetic_nt(dir.path(), "pt.nt", "Texto limpo sintetico.");
+        let mut inter = write_synthetic_nt(
+            dir.path(),
+            "bsb_interlinear.nt",
+            "glosa glosa glosa repetida.",
+        );
+        inter.id = "inter-1".into();
+        inter.title = "BSB Interlinear NT-Grk".into();
+        inter.abbreviation = Some("BSBI".into());
+        inter.language = Some("grc".into());
+
+        let catalog = vec![inter.clone(), pt.clone()];
+        let chosen = resolve_clean_bible(&inter, &catalog, std::slice::from_ref(&pt.id), None);
+        assert_eq!(chosen.id, pt.id);
+        let cache = ReaderCache::new(4);
+        let dto = verse_text(&cache, chosen, 43, 3, 16, 16, Some(false), "pt-BR").expect("ler");
+        assert_eq!(dto.text, "Texto limpo sintetico.");
+        assert_eq!(dto.bible_abbr, "SNT");
     }
 
     #[test]

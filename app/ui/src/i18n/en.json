@@ -378,5 +378,18 @@
   "docSlashLexicon": "Lexicon card",
   "docSlashLiveRef": "Live reference",
   "docSlashNote": "Exegetical note",
-  "docNoOpenDocument": "Open a document in Document mode to insert the verse."
+  "docNoOpenDocument": "Open a document in Document mode to insert the verse.",
+  "docAutoDetectRefs": "Auto-detect references when typing and pasting",
+  "docAutoDetectRefsShort": "Auto",
+  "ctxMenuLabel": "Context menu",
+  "ctxCopyVerse": "Copy verse",
+  "ctxCopySelection": "Copy selection",
+  "ctxVerseCopied": "Verse copied.",
+  "ctxSelectionCopied": "Selection copied.",
+  "ctxCopyError": "Could not copy to clipboard.",
+  "ctxSearchBy": "Search by",
+  "ctxSearchOriginal": "Greek or Hebrew text",
+  "ctxSearchStrong": "Strong number",
+  "ctxSearchPortuguese": "Portuguese word",
+  "ctxSearchMorph": "Morphology data"
 }
