@@ -134,7 +134,10 @@ fn maps_one_to_one_interval_and_absent() {
     // Realmente ausente (Gn 49:32 English -> Latin)
     let gn49 = VerseRef::new(Book::Genesis, 49, 32);
     let mapped_gn49 = map_ref(gn49, &Tradition::English, &Tradition::Latin);
-    assert_eq!(mapped_gn49, vec![MappedTarget::Absent { merged_into: None }]);
+    assert_eq!(
+        mapped_gn49,
+        vec![MappedTarget::Absent { merged_into: None }]
+    );
 
     // Ap 12:18 NRSV/Greek -> Ap 13:1 English
     let rev12_18 = VerseRef::new(Book::Revelation, 12, 18);

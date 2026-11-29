@@ -463,7 +463,12 @@ fn plain_from_ui_nodes(nodes: &[crate::reader::UiNode]) -> String {
 }
 
 fn format_short_ref(r: VerseRef) -> String {
-    format!("{} {}:{}", r.book.primary_abbreviation_pt(), r.chapter, r.verse)
+    format!(
+        "{} {}:{}",
+        r.book.primary_abbreviation_pt(),
+        r.chapter,
+        r.verse
+    )
 }
 
 fn read_mapped_verse_line(
@@ -544,6 +549,7 @@ fn read_mapped_verse_line(
     }
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn verse_words(
     readers: &ReaderCache,
@@ -605,14 +611,8 @@ pub fn verse_words_with_tradition(
         ));
     }
     if verse > max_v
-        && resolve_source_tradition(
-            book,
-            chapter,
-            verse,
-            source_tradition,
-            &Tradition::English,
-        )
-        .is_none()
+        && resolve_source_tradition(book, chapter, verse, source_tradition, &Tradition::English)
+            .is_none()
     {
         return Err(ApiError::new(
             "invalid_reference",

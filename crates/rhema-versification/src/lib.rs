@@ -22,9 +22,8 @@ static BUILTIN_TABLE: OnceLock<VersificationTable> = OnceLock::new();
 /// Retorna a tabela embutida de versificação TVTMS.
 pub fn builtin_table() -> &'static VersificationTable {
     BUILTIN_TABLE.get_or_init(|| {
-        serde_json::from_str(EMBEDDED_TABLE_JSON).unwrap_or_else(|_| {
-            VersificationTable::new("STEPBible-Data TVTMS (vazia)", Vec::new())
-        })
+        serde_json::from_str(EMBEDDED_TABLE_JSON)
+            .unwrap_or_else(|_| VersificationTable::new("STEPBible-Data TVTMS (vazia)", Vec::new()))
     })
 }
 

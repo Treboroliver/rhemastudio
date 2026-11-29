@@ -236,6 +236,7 @@ fn bible_abbr(module: &ModuleInfo) -> String {
         .unwrap_or_else(|| module.title.clone())
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn verse_text(
     cache: &ReaderCache,
@@ -309,19 +310,14 @@ pub fn verse_text_with_tradition(
 
     let target_tradition = cache.detect_versification(module)?.tradition;
     let max_v = book.verses_in_chapter(chapter).unwrap_or(0);
-    let from_tradition = resolve_source_tradition(
-        book,
-        chapter,
-        v_end,
-        source_tradition,
-        &target_tradition,
-    )
-    .ok_or_else(|| {
-        ApiError::new(
-            "invalid_reference",
-            format!("Versículo fora do limite do capítulo ({max_v})."),
-        )
-    })?;
+    let from_tradition =
+        resolve_source_tradition(book, chapter, v_end, source_tradition, &target_tradition)
+            .ok_or_else(|| {
+                ApiError::new(
+                    "invalid_reference",
+                    format!("Versículo fora do limite do capítulo ({max_v})."),
+                )
+            })?;
 
     let lang = parse_language(interface_language);
     let reference_label = if v_end <= max_v {
@@ -334,10 +330,7 @@ pub fn verse_text_with_tradition(
     } else if v_start == v_end {
         format_raw_ref(book, chapter, v_start, lang)
     } else {
-        format!(
-            "{}-{v_end}",
-            format_raw_ref(book, chapter, v_start, lang)
-        )
+        format!("{}-{v_end}", format_raw_ref(book, chapter, v_start, lang))
     };
 
     let numbered = show_numbers.unwrap_or(count > 1);
@@ -386,7 +379,12 @@ pub fn verse_text_with_tradition(
         let was_mapped = read_refs.len() != 1 || read_refs[0] != orig_ref;
         if was_mapped {
             let dest_label = if read_refs.len() == 1 {
-                format_raw_ref(read_refs[0].book, read_refs[0].chapter, read_refs[0].verse, lang)
+                format_raw_ref(
+                    read_refs[0].book,
+                    read_refs[0].chapter,
+                    read_refs[0].verse,
+                    lang,
+                )
             } else {
                 let first = read_refs[0];
                 let last = read_refs[read_refs.len() - 1];
@@ -923,8 +921,16 @@ mod tests {
         let dto = verse_text(&cache, &module, 66, 12, 17, 18, Some(true), "pt-BR").unwrap();
         assert_eq!(dto.status, "ok");
         assert!(dto.missing_verses.is_empty());
-        assert!(dto.mapped_from.as_deref().is_some_and(|m| m.contains("12:18")));
-        assert!(dto.mapped_from.as_deref().is_some_and(|m| m.contains("13:1")));
+        assert!(
+            dto.mapped_from
+                .as_deref()
+                .is_some_and(|m| m.contains("12:18"))
+        );
+        assert!(
+            dto.mapped_from
+                .as_deref()
+                .is_some_and(|m| m.contains("13:1"))
+        );
 
         // Segunda chamada usa cache de versificação sem reabrir o arquivo
         let open_before = cache.open_count();

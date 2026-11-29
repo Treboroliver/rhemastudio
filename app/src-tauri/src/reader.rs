@@ -441,7 +441,8 @@ impl ReaderCache {
         module: &ModuleInfo,
     ) -> Result<DetectionResult, ApiError> {
         ensure_readable_bible(module)?;
-        let meta = fs::metadata(&module.path).map_err(|e| ApiError::from(ModuleError::Io(e.to_string())))?;
+        let meta = fs::metadata(&module.path)
+            .map_err(|e| ApiError::from(ModuleError::Io(e.to_string())))?;
         let size = meta.len();
         let modified_ns = meta
             .modified()
@@ -465,11 +466,8 @@ impl ReaderCache {
 
         let reader = self.get_or_open(module)?;
         let snap = reader.shape_snapshot();
-        let shape = BibleShape::from_counts(
-            snap.chapters,
-            snap.text_before_v1,
-            snap.verse_word_counts,
-        );
+        let shape =
+            BibleShape::from_counts(snap.chapters, snap.text_before_v1, snap.verse_word_counts);
         let result = rhema_versification::detect_tradition(&shape);
 
         let mut guard = self

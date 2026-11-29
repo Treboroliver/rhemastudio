@@ -515,6 +515,7 @@ async fn get_chapters(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn verse_text(
     state: State<'_, AppState>,
     book: u8,

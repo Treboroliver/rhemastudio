@@ -494,8 +494,10 @@ fn insert_mapping(
                     }
                 }
             } else {
-                let targets: Vec<MappedTarget> =
-                    to_spans.iter().filter_map(RefSpan::to_mapped_target).collect();
+                let targets: Vec<MappedTarget> = to_spans
+                    .iter()
+                    .filter_map(RefSpan::to_mapped_target)
+                    .collect();
                 if targets.is_empty() {
                     return;
                 }

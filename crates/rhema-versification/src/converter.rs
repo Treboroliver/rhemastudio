@@ -34,10 +34,7 @@ pub fn convert_tvtms_dir(dir: impl AsRef<Path>) -> Result<VersificationTable, Ve
             }
         }
         found.ok_or_else(|| {
-            VersificationError::Io(format!(
-                "Arquivo TVTMS não encontrado em {}",
-                dir.display()
-            ))
+            VersificationError::Io(format!("Arquivo TVTMS não encontrado em {}", dir.display()))
         })?
     };
 
@@ -150,7 +147,11 @@ pub fn parse_tvtms_condensed(content: &str) -> Result<VersificationTable, Versif
         }
 
         // Caso especial (ex.: $Psa.3): linhas de teste sem prefixo "TEST:" antes de "BIBLES"
-        if sec.columns.is_empty() && cols.get(1).is_some_and(|c| c.contains("=Last") || c.contains("TextBeforeV1")) {
+        if sec.columns.is_empty()
+            && cols
+                .get(1)
+                .is_some_and(|c| c.contains("=Last") || c.contains("TextBeforeV1"))
+        {
             let trad = parse_column_tradition(cols[0]);
             let conds = parse_test_conditions(cols[1]);
             sec.columns.push(ColumnTests {
@@ -186,7 +187,10 @@ pub fn parse_tvtms_condensed(content: &str) -> Result<VersificationTable, Versif
         ));
     }
 
-    Ok(VersificationTable::new("STEPBible-Data TVTMS (CC BY 4.0)", sections))
+    Ok(VersificationTable::new(
+        "STEPBible-Data TVTMS (CC BY 4.0)",
+        sections,
+    ))
 }
 
 fn is_canonical_section(section: &str) -> bool {
@@ -205,10 +209,12 @@ fn parse_column_tradition(raw: &str) -> Tradition {
         }
         return Tradition::English;
     }
-    if lower == "hebrew" || lower.starts_with("hebrew ") || lower.starts_with("hebrew+") {
-        if !lower.contains("greek") && !lower.contains("latin") && !lower.contains("english") {
-            return Tradition::Hebrew;
-        }
+    if (lower == "hebrew" || lower.starts_with("hebrew ") || lower.starts_with("hebrew+"))
+        && !lower.contains("greek")
+        && !lower.contains("latin")
+        && !lower.contains("english")
+    {
+        return Tradition::Hebrew;
     }
     if lower == "latin" || lower == "latin*" {
         return Tradition::Latin;
@@ -265,17 +271,15 @@ fn parse_test_conditions(cell: &str) -> Vec<TestCondition> {
                 }
             }
         } else if let Some((lhs, rhs)) = p.split_once('>') {
-            if let (Some(a), Some(b)) = (
-                parse_compact_ref(lhs.trim()),
-                parse_compact_ref(rhs.trim()),
-            ) {
+            if let (Some(a), Some(b)) =
+                (parse_compact_ref(lhs.trim()), parse_compact_ref(rhs.trim()))
+            {
                 out.push(TestCondition::MoreWords { a, b });
             }
         } else if let Some((lhs, rhs)) = p.split_once('<') {
-            if let (Some(a), Some(b)) = (
-                parse_compact_ref(lhs.trim()),
-                parse_compact_ref(rhs.trim()),
-            ) {
+            if let (Some(a), Some(b)) =
+                (parse_compact_ref(lhs.trim()), parse_compact_ref(rhs.trim()))
+            {
                 out.push(TestCondition::FewerWords { a, b });
             }
         }
@@ -297,7 +301,10 @@ fn parse_cell_value(raw: &str) -> CellValue {
     if trimmed.is_empty() {
         return CellValue::Absent { merged_into: None };
     }
-    if trimmed.eq_ignore_ascii_case("Absent") || trimmed.starts_with("Absent ") || trimmed.starts_with("Absent[") {
+    if trimmed.eq_ignore_ascii_case("Absent")
+        || trimmed.starts_with("Absent ")
+        || trimmed.starts_with("Absent[")
+    {
         let merged_into = trimmed
             .split("[=")
             .nth(1)
