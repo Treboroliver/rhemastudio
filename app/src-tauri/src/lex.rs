@@ -780,7 +780,7 @@ fn plain_from_ui_nodes(nodes: &[crate::reader::UiNode]) -> String {
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn related_for(
     lex_state: &LexState,
@@ -916,7 +916,9 @@ pub fn related_for_with_verse(
 
             let (short_sense, cites_verse) = if section == "louw_nida" {
                 let loaded = study::lookup_entry(cache, module, &hit.key, hit.topic_id).ok();
-                let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                let sense = loaded
+                    .as_ref()
+                    .and_then(|dto| short_sense_from_nodes(&dto.nodes));
                 let cites = match (loaded.as_ref(), book, chapter, verse) {
                     (Some(dto), Some(b), Some(c), Some(v)) => {
                         Some(entry_cites_verse(&dto.nodes, b, c, v))
@@ -1296,10 +1298,10 @@ fn entry_cites_verse(nodes: &[crate::reader::UiNode], book: u8, chapter: u16, ve
             | crate::reader::UiNode::Note { children }
             | crate::reader::UiNode::Link { children, .. }
             | crate::reader::UiNode::EntryLink { children, .. }
-            | crate::reader::UiNode::Strong { children, .. } => {
-                if entry_cites_verse(children, book, chapter, verse) {
-                    return true;
-                }
+            | crate::reader::UiNode::Strong { children, .. }
+                if entry_cites_verse(children, book, chapter, verse) =>
+            {
+                return true;
             }
             _ => {}
         }
@@ -1358,7 +1360,9 @@ pub fn context_options(
                         }
                         _ => None,
                     };
-                    let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                    let sense = loaded
+                        .as_ref()
+                        .and_then(|dto| short_sense_from_nodes(&dto.nodes));
                     louw_nida.push(LexSearchHitDto {
                         module_id: module.id.clone(),
                         module_title: module.title.clone(),
@@ -1375,7 +1379,9 @@ pub fn context_options(
                 }
                 rhema_lexicon::LinkKind::Ditat if is_ot => {
                     let loaded = study::lookup_entry(cache, module, &link.key, None).ok();
-                    let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                    let sense = loaded
+                        .as_ref()
+                        .and_then(|dto| short_sense_from_nodes(&dto.nodes));
                     ditat.push(LexSearchHitDto {
                         module_id: module.id.clone(),
                         module_title: module.title.clone(),

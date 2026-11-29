@@ -30,23 +30,23 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
   it('oculta Bíblias com 0 ocorrências e filtra referências ao clicar na barra do livro', async () => {
     const occDto: StrongOccurrencesDto = {
       strong: 'G25',
-      selected_bible_id: 'ara',
+      selected_module_id: 'ara',
       bibles: [
-        { module_id: 'ara', title: 'ARA+', abbreviation: 'ARA+', lang: 'por', total_occurrences: 12 },
-        { module_id: 'tanakh', title: 'Tanakh+', abbreviation: 'TAN', lang: 'heb', total_occurrences: 0 }
+        { module_id: 'ara', title: 'ARA+', abbreviation: 'ARA+', lang: 'por', total_verses: 10, total_occurrences: 12 },
+        { module_id: 'tanakh', title: 'Tanakh+', abbreviation: 'TAN', lang: 'heb', total_verses: 0, total_occurrences: 0 }
       ],
       total_verses: 10,
       total_occurrences: 12,
       page: 1,
       page_size: 20,
-      has_more: false,
+      total_pages: 1,
       by_book: [
         { book: 40, verses: 4, occurrences: 5 },
         { book: 43, verses: 6, occurrences: 7 }
       ],
       items: [
-        { book: 40, chapter: 5, verse: 43, occurrences: 1 },
-        { book: 43, chapter: 3, verse: 16, occurrences: 1 }
+        { book: 40, chapter: 5, verse: 43, n: 1 },
+        { book: 43, chapter: 3, verse: 16, n: 1 }
       ]
     }
 
@@ -54,6 +54,7 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
     const translationsFn = vi.fn(async () => ({
       strong: 'G25',
       module_id: 'ara',
+      total: 12,
       total_occurrences: 12,
       items: []
     }))
@@ -66,7 +67,7 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
         module_id: 'strong',
         module_title: 'Strong',
         degraded: false,
-        nodes: [{ type: 'text', value: 'Amar.' }]
+        nodes: [{ type: 'text' as const, value: 'Amar.' }]
       },
       related: []
     }))

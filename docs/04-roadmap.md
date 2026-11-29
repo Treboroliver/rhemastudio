@@ -17,6 +17,7 @@ Marque `[x]` ao concluir. Cada milestone só termina quando **todos** os critér
 - [x] E4a Editor de documentos rico (TipTap MIT, barra de ferramentas, colagem sanitizada, persistência v3 `documents`/`document_versions`/`media`, migração v3 idempotente e modo `Documento`); ver [12-editor-documentos.md](12-editor-documentos.md).
 - [x] E4b Nós bíblicos no editor (`bibleQuote`, `lexiconCard`, marca `liveRef` + `Detectar refs`, `exegeticalNote`, esquema v2, comandos `verse_text`/`verse_bibles`/`lexicon_card`/`detect_references`, menu `/`, `Alt+Enter` e inserção no documento aberto; próximo: E4d); ver [12-editor-documentos.md](12-editor-documentos.md).
 - [x] S1 Versificação entre Bíblias com dados TVTMS do STEP Bible (CC BY 4.0): crate `rhema-versification` (`Tradition`, `detect_tradition`, `map_ref`, tabela compacta), `OntReader::shape_snapshot`, integração em `verse_text`/`verse_words` (`mapped_from`), cache por tamanho/data e comando `bible_versification`; ver [creditos-dados.md](creditos-dados.md).
+- [x] A2 Acabamento de estudo e editor: "Buscar por" imediato com Louw-Nida/DITAT/Morfologia em todos os painéis, abertura do DTNT e seções de "Outros dicionários", morfologia RTF legível, Ocorrências dinâmicas por livro e detecção de referências ao colar com undo em 1 passo.
 
 ## Autoria — A1
 - [x] A1.1 Importador de livros pessoais (`.docx`) — leitura em fluxo, reconhecimento de marcadores, IR e relatório de validação (`rhema-import` e `rhema-cli import docx`); ver [11-importador-docx.md](11-importador-docx.md).

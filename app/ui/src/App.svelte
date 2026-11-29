@@ -37,7 +37,7 @@
     type AppSettings,
     type ModuleInfo
   } from './lib/modules'
-  import { lexContextOptions, lexSearch, lookupStrong, type LexEntryRequest, type LexSearchHitDto, type LexSearchRequest, type StrongRequest, type StudyTab } from './lib/study'
+  import { lexContextOptions, lexSearch, type LexEntryRequest, type LexSearchHitDto, type LexSearchRequest, type StrongRequest, type StudyTab } from './lib/study'
   import {
     addBibleColumn,
     applyOriginalFonts,

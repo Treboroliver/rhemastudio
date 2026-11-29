@@ -46,3 +46,10 @@
 - Tela de Créditos no app (incluindo atribuições CC BY 4.0 como STEP Bible).
 - Importar TAHOT e TAGNT como Bíblias originais abertas.
 - Códigos de morfologia do hebraico com rótulos em português.
+- A3: pop-up de versículo ao passar o mouse nas referências de léxicos, dicionários, comentários e editor.
+- A3: painéis arrastáveis.
+- A3: tema claro e escuro.
+- A3: formato da coluna interlinear (grego copiável, transliteração em outra cor).
+- A3: BSB Interlinear NT-Grk que não abre capítulo.
+- A3: seletor suspenso de comentários.
+- A3: busca por ocorrências de morfologia.

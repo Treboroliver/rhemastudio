@@ -2,7 +2,8 @@ import { cleanup, render, waitFor } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DocumentEditor from './DocumentEditor.svelte'
 import type { DetectedRefDto } from './documents'
-import { emptyDocument } from './documentSchema'
+
+const emptyDoc = { type: 'doc', content: [{ type: 'paragraph' }] }
 
 if (typeof globalThis.ClipboardEvent === 'undefined') {
   ;(globalThis as unknown as { ClipboardEvent: unknown }).ClipboardEvent = class extends Event {
@@ -60,7 +61,7 @@ describe('Detecção de referências ao colar no DocumentEditor', () => {
     const detectFn = vi.fn(mockDetectRefs)
     const { component } = render(DocumentEditor, {
       props: {
-        content: emptyDocument,
+        content: emptyDoc,
         t,
         onDetectRefsFn: detectFn,
         autoDetectRefs: true,
@@ -86,7 +87,7 @@ describe('Detecção de referências ao colar no DocumentEditor', () => {
     const detectFn = vi.fn(mockDetectRefs)
     const { component } = render(DocumentEditor, {
       props: {
-        content: emptyDocument,
+        content: emptyDoc,
         t,
         onDetectRefsFn: detectFn,
         autoDetectRefs: true,
@@ -112,7 +113,7 @@ describe('Detecção de referências ao colar no DocumentEditor', () => {
     const detectFn = vi.fn(mockDetectRefs)
     const { component } = render(DocumentEditor, {
       props: {
-        content: emptyDocument,
+        content: emptyDoc,
         t,
         onDetectRefsFn: detectFn,
         autoDetectRefs: true,
