@@ -692,18 +692,22 @@ async fn lex_entry(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn lex_related(
     strong_id: Option<String>,
     module_id: Option<String>,
     key: Option<String>,
     topic_id: Option<i64>,
+    book: Option<u8>,
+    chapter: Option<u16>,
+    verse: Option<u16>,
     state: State<'_, AppState>,
 ) -> Result<lex::LexRelatedDto, ApiError> {
     let (catalog, settings) = study_snapshot(&state)?;
     let lex_state = Arc::clone(&state.lex);
     let cache = Arc::clone(&state.study);
     tauri::async_runtime::spawn_blocking(move || {
-        lex::related_for(
+        lex::related_for_with_verse(
             &lex_state,
             &cache,
             &catalog,
@@ -712,6 +716,9 @@ async fn lex_related(
             module_id.as_deref(),
             key.as_deref(),
             topic_id,
+            book,
+            chapter,
+            verse,
         )
     })
     .await

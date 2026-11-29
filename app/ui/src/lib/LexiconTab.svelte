@@ -38,6 +38,7 @@
     request: StrongRequest | null;
     entryRequest?: LexEntryRequest | null;
     searchRequest?: LexSearchRequest | null;
+    contextVerse?: { book: number; chapter: number; verse: number } | null;
     active?: boolean;
     onVerse: (target: {
       book: number;
@@ -67,6 +68,9 @@
       moduleId?: string | null;
       key?: string | null;
       topicId?: number | null;
+      book?: number | null;
+      chapter?: number | null;
+      verse?: number | null;
     }) => Promise<LexRelatedDto>;
     occurrencesFn?: (
       strong: string,
@@ -101,6 +105,7 @@
     request,
     entryRequest = null,
     searchRequest = null,
+    contextVerse = null,
     active = true,
     onVerse,
     onManageFolders,
@@ -124,6 +129,36 @@
   let relatedItems = $state<LexRelatedItemDto[]>([]);
   let relatedOpen = $state(false);
   let relatedActive = $state(0);
+  let citedOpen = $state(false);
+  let citedLimit = $state(15);
+  const MAX_RELATED_RENDER = 50;
+
+  function itemSection(item: LexRelatedItemDto): string {
+    if (item.section) return item.section;
+    if (item.reason === "chave Strong" || item.reason === "sem entrada" || item.reason === "indisponível") return "direct";
+    if (item.reason === "ligação do Louw-Nida") return "louw_nida";
+    if (item.reason === "mesmo lema") return "same_lemma";
+    return "cited";
+  }
+
+  const directRelated = $derived(relatedItems.filter((r) => itemSection(r) === "direct").slice(0, MAX_RELATED_RENDER));
+  const louwNidaRelated = $derived(
+    relatedItems
+      .filter((r) => itemSection(r) === "louw_nida")
+      .slice(0, Math.max(0, MAX_RELATED_RENDER - directRelated.length))
+  );
+  const sameLemmaRelated = $derived(
+    relatedItems
+      .filter((r) => itemSection(r) === "same_lemma")
+      .slice(0, Math.max(0, MAX_RELATED_RENDER - directRelated.length - louwNidaRelated.length))
+  );
+  const citedRelatedAll = $derived(relatedItems.filter((r) => itemSection(r) === "cited"));
+  const citedMaxAllowed = $derived(
+    Math.max(0, MAX_RELATED_RENDER - directRelated.length - louwNidaRelated.length - sameLemmaRelated.length)
+  );
+  const visibleCitedRelated = $derived(
+    citedOpen ? citedRelatedAll.slice(0, Math.min(citedLimit, citedMaxAllowed)) : []
+  );
   let preferredModuleId = $state<string | null>(null);
   let errorCode = $state<string | null>(null);
   let loading = $state(false);
@@ -390,6 +425,8 @@
     primaryEntry = null;
     relatedItems = [];
     relatedOpen = false;
+    citedOpen = false;
+    citedLimit = 15;
     errorCode = null;
     const hasTauri =
       typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -399,7 +436,21 @@
         let res: LexRelatedDto | undefined;
         try {
           res = await loadRelatedFn(
-            moduleId ? { moduleId, key, topicId } : { strongId: key },
+            moduleId
+              ? {
+                  moduleId,
+                  key,
+                  topicId,
+                  book: contextVerse?.book ?? null,
+                  chapter: contextVerse?.chapter ?? null,
+                  verse: contextVerse?.verse ?? null,
+                }
+              : {
+                  strongId: key,
+                  book: contextVerse?.book ?? null,
+                  chapter: contextVerse?.chapter ?? null,
+                  verse: contextVerse?.verse ?? null,
+                },
           );
         } catch (cause) {
           if (loadRelatedFn !== lexRelated) throw cause;
@@ -980,28 +1031,130 @@
                   </button>
                 </li>
               {/if}
-              {#each relatedItems as item, idx (`${item.module_id}-${item.key}`)}
-                {@const optIdx = primaryEntry ? idx + 1 : idx}
-                <li>
+              {#if directRelated.length > 0}
+                <li class="lex-related-section" role="presentation">{t("lexRelDirect")}</li>
+                {#each directRelated as item (`direct-${item.module_id}-${item.key}`)}
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={entry.module_id === item.module_id &&
+                        entry.key === item.key}
+                      disabled={!!item.error}
+                      class="lex-hit"
+                      onclick={() => void selectRelated(item)}
+                    >
+                      <span class="lex-hit-key"
+                        >{item.module_title} · {item.title}</span
+                      >
+                      <span class="lex-related-reason"
+                        >{item.error ?? item.reason}</span
+                      >
+                    </button>
+                  </li>
+                {/each}
+              {/if}
+
+              {#if louwNidaRelated.length > 0}
+                <li class="lex-related-section" role="presentation">{t("lexRelLouwNida")}</li>
+                {#each louwNidaRelated as item (`ln-${item.module_id}-${item.key}`)}
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={entry.module_id === item.module_id &&
+                        entry.key === item.key}
+                      disabled={!!item.error}
+                      class="lex-hit"
+                      onclick={() => void selectRelated(item)}
+                    >
+                      <span class="lex-hit-key">
+                        {item.module_title} · {item.title}
+                        {#if item.cites_verse}
+                          <span class="lex-cites-badge">{t("ctxCitesVerse")}</span>
+                        {/if}
+                      </span>
+                      <span class="lex-related-reason"
+                        >{item.error ?? item.short_sense ?? item.reason}</span
+                      >
+                    </button>
+                  </li>
+                {/each}
+              {/if}
+
+              {#if sameLemmaRelated.length > 0}
+                <li class="lex-related-section" role="presentation">{t("lexRelSameLemma")}</li>
+                {#each sameLemmaRelated as item (`lemma-${item.module_id}-${item.key}`)}
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={entry.module_id === item.module_id &&
+                        entry.key === item.key}
+                      disabled={!!item.error}
+                      class="lex-hit"
+                      onclick={() => void selectRelated(item)}
+                    >
+                      <span class="lex-hit-key"
+                        >{item.module_title} · {item.title}</span
+                      >
+                      <span class="lex-related-reason"
+                        >{item.error ?? item.reason}</span
+                      >
+                    </button>
+                  </li>
+                {/each}
+              {/if}
+
+              {#if citedRelatedAll.length > 0}
+                <li role="presentation">
                   <button
                     type="button"
-                    role="option"
-                    aria-selected={entry.module_id === item.module_id &&
-                      entry.key === item.key}
-                    disabled={!!item.error}
-                    class="lex-hit"
-                    class:active={relatedActive === optIdx}
-                    onclick={() => void selectRelated(item)}
+                    class="lex-related-section-btn"
+                    aria-expanded={citedOpen}
+                    onclick={() => {
+                      citedOpen = !citedOpen;
+                    }}
                   >
-                    <span class="lex-hit-key"
-                      >{item.module_title} · {item.title}</span
-                    >
-                    <span class="lex-related-reason"
-                      >{item.error ?? item.reason}</span
-                    >
+                    {t("lexRelCited", { count: citedRelatedAll.length })} {citedOpen ? "▴" : "▾"}
                   </button>
                 </li>
-              {/each}
+                {#if citedOpen}
+                  {#each visibleCitedRelated as item (`cited-${item.module_id}-${item.key}`)}
+                    <li>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={entry.module_id === item.module_id &&
+                          entry.key === item.key}
+                        disabled={!!item.error}
+                        class="lex-hit"
+                        onclick={() => void selectRelated(item)}
+                      >
+                        <span class="lex-hit-key"
+                          >{item.module_title} · {item.title}</span
+                        >
+                        <span class="lex-related-reason"
+                          >{item.error ?? item.reason}</span
+                        >
+                      </button>
+                    </li>
+                  {/each}
+                  {#if citedLimit < citedRelatedAll.length && visibleCitedRelated.length < citedMaxAllowed}
+                    <li role="presentation">
+                      <button
+                        type="button"
+                        class="quiet compact-control lex-show-more"
+                        onclick={() => {
+                          citedLimit = Math.min(citedLimit + 15, citedMaxAllowed);
+                        }}
+                      >
+                        {t("lexShowMore")}
+                      </button>
+                    </li>
+                  {/if}
+                {/if}
+              {/if}
             </ul>
           {/if}
         </div>

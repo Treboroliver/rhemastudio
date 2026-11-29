@@ -135,6 +135,9 @@ export interface LexRelatedItemDto {
   topic_id: number | null
   title: string
   reason: string
+  section?: 'direct' | 'louw_nida' | 'same_lemma' | 'cited' | string
+  short_sense?: string | null
+  cites_verse?: boolean | null
   error: string | null
 }
 
@@ -291,12 +294,18 @@ export const lexRelated = (params: {
   moduleId?: string | null
   key?: string | null
   topicId?: number | null
+  book?: number | null
+  chapter?: number | null
+  verse?: number | null
 }) =>
   invoke<LexRelatedDto>('lex_related', {
     strongId: params.strongId ?? null,
     moduleId: params.moduleId ?? null,
     key: params.key ?? null,
-    topicId: params.topicId ?? null
+    topicId: params.topicId ?? null,
+    book: params.book ?? null,
+    chapter: params.chapter ?? null,
+    verse: params.verse ?? null
   })
 
 export const lexSearch = (query: string, limit?: number) =>

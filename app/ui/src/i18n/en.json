@@ -396,5 +396,10 @@
   "ctxSearchDitat": "DITAT/TWOT number",
   "ctxNoResultsHint": "No results",
   "ctxCitesVerse": "cites this verse",
-  "lexSearching": "Searching lexicon…"
+  "lexSearching": "Searching lexicon…",
+  "lexRelDirect": "Entries for this number",
+  "lexRelLouwNida": "Louw-Nida",
+  "lexRelSameLemma": "Same lemma",
+  "lexRelCited": "Cited in other entries ({count})",
+  "lexShowMore": "Show more"
 }

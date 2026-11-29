@@ -229,6 +229,11 @@ pub struct LexRelatedItemDto {
     pub topic_id: Option<i64>,
     pub title: String,
     pub reason: String,
+    pub section: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_sense: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cites_verse: Option<bool>,
     pub error: Option<String>,
 }
 
@@ -776,6 +781,7 @@ fn plain_from_ui_nodes(nodes: &[crate::reader::UiNode]) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 pub fn related_for(
     lex_state: &LexState,
     cache: &StudyCache,
@@ -785,6 +791,35 @@ pub fn related_for(
     module_id: Option<&str>,
     key: Option<&str>,
     topic_id: Option<i64>,
+) -> Result<LexRelatedDto, ApiError> {
+    related_for_with_verse(
+        lex_state,
+        cache,
+        catalog,
+        active_lexicon_ids,
+        strong_id,
+        module_id,
+        key,
+        topic_id,
+        None,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn related_for_with_verse(
+    lex_state: &LexState,
+    cache: &StudyCache,
+    catalog: &[ModuleInfo],
+    active_lexicon_ids: Option<&[String]>,
+    strong_id: Option<&str>,
+    module_id: Option<&str>,
+    key: Option<&str>,
+    topic_id: Option<i64>,
+    book: Option<u8>,
+    chapter: Option<u16>,
+    verse: Option<u16>,
 ) -> Result<LexRelatedDto, ApiError> {
     let active = study::effective_lexicons(active_lexicon_ids, catalog);
     let (primary, mut resolved_strong, mut lemma_hint) = if let Some(sid) = strong_id {
@@ -836,8 +871,12 @@ pub fn related_for(
     }
 
     let mut related = Vec::new();
-    if let (Some(strong), Ok(idx)) = (resolved_strong, lex_state.cached_or_open())
-        && let Ok(hits) = idx.related_for_strong(&strong, lemma_hint.as_deref(), 50)
+    let mut direct_strong_modules: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    direct_strong_modules.insert(primary.module_id.clone());
+
+    if let (Some(strong), Ok(idx)) = (resolved_strong.as_ref(), lex_state.cached_or_open())
+        && let Ok(hits) = idx.related_for_strong(strong, lemma_hint.as_deref(), 80)
     {
         let active_by_file: HashMap<String, &ModuleInfo> = active
             .iter()
@@ -864,6 +903,31 @@ pub fn related_for(
             {
                 continue;
             }
+            let section = match hit.reason.as_str() {
+                "chave Strong" => {
+                    direct_strong_modules.insert(module.id.clone());
+                    "direct"
+                }
+                "ligação do Louw-Nida" => "louw_nida",
+                "mesmo lema" => "same_lemma",
+                _ => "cited",
+            }
+            .to_string();
+
+            let (short_sense, cites_verse) = if section == "louw_nida" {
+                let loaded = study::lookup_entry(cache, module, &hit.key, hit.topic_id).ok();
+                let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                let cites = match (loaded.as_ref(), book, chapter, verse) {
+                    (Some(dto), Some(b), Some(c), Some(v)) => {
+                        Some(entry_cites_verse(&dto.nodes, b, c, v))
+                    }
+                    _ => None,
+                };
+                (sense, cites)
+            } else {
+                (None, None)
+            };
+
             related.push(LexRelatedItemDto {
                 module_id: module.id.clone(),
                 module_title: module.title.clone(),
@@ -872,17 +936,80 @@ pub fn related_for(
                 key: hit.key,
                 topic_id: hit.topic_id,
                 reason: hit.reason,
+                section,
+                short_sense,
+                cites_verse,
                 error: None,
             });
-            if related.len() >= 50 {
+            if related.len() >= 80 {
                 break;
             }
         }
     }
 
+    // Remove citações enganosas de módulos Strong que não têm entrada direta para este número
+    // e exibe aviso discreto no lugar.
+    if let Some(strong) = resolved_strong.as_ref() {
+        let mut missing_strong_mods: Vec<(String, String)> = Vec::new();
+        for item in &related {
+            if item.section == "cited"
+                && item.kind == "strong"
+                && !direct_strong_modules.contains(&item.module_id)
+                && !missing_strong_mods
+                    .iter()
+                    .any(|(id, _)| id == &item.module_id)
+            {
+                missing_strong_mods.push((item.module_id.clone(), item.module_title.clone()));
+            }
+        }
+        if !missing_strong_mods.is_empty() {
+            related.retain(|item| {
+                !(item.section == "cited"
+                    && item.kind == "strong"
+                    && !direct_strong_modules.contains(&item.module_id))
+            });
+            for (mod_id, mod_title) in missing_strong_mods {
+                related.push(LexRelatedItemDto {
+                    module_id: mod_id,
+                    module_title: mod_title,
+                    kind: "strong".into(),
+                    key: strong.clone(),
+                    topic_id: None,
+                    title: strong.clone(),
+                    reason: "sem entrada".into(),
+                    section: "direct".into(),
+                    short_sense: None,
+                    cites_verse: None,
+                    error: Some("este módulo não tem entrada para este número".into()),
+                });
+            }
+        }
+    }
+
+    // Ordena Louw-Nida colocando os que citam o versículo primeiro
+    related.sort_by(|a, b| {
+        let sec_rank = |s: &str| match s {
+            "direct" => 0u8,
+            "louw_nida" => 1u8,
+            "same_lemma" => 2u8,
+            _ => 3u8,
+        };
+        sec_rank(&a.section)
+            .cmp(&sec_rank(&b.section))
+            .then_with(|| {
+                if a.section == "louw_nida" && b.section == "louw_nida" {
+                    b.cites_verse
+                        .unwrap_or(false)
+                        .cmp(&a.cites_verse.unwrap_or(false))
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+    });
+
     if let Some(ids) = active_lexicon_ids {
         for id in ids {
-            if related.len() >= 50 {
+            if related.len() >= 80 {
                 break;
             }
             if let Some(m) = catalog.iter().find(|m| {
@@ -902,6 +1029,9 @@ pub fn related_for(
                     topic_id: None,
                     title: primary.title.clone(),
                     reason: "indisponível".into(),
+                    section: "direct".into(),
+                    short_sense: None,
+                    cites_verse: None,
                     error: Some(msg),
                 });
             }

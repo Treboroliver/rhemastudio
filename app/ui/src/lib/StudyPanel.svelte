@@ -140,7 +140,7 @@
     tabindex="-1"
     hidden={tab !== 'lexicon'}
   >
-    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} searchRequest={lexSearchRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} onContextMenu={onCommentaryContextMenu} />
+    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} searchRequest={lexSearchRequest} contextVerse={selection ? { book: selection.book, chapter: selection.chapter, verse: selection.verse } : null} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} onContextMenu={onCommentaryContextMenu} />
   </div>
   <div
     class="study-body"

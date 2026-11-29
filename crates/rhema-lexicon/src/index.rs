@@ -1482,7 +1482,7 @@ impl LexiconIndex {
         let Some(Query::Strong(strong)) = parse_query(strong).into_iter().next() else {
             return Ok(Vec::new());
         };
-        let limit = limit.clamp(1, 50);
+        let limit = limit.clamp(1, 80);
         let searcher = self.reader.searcher();
         type BestMap = HashMap<(String, String), (u8, &'static str, LexKind, Option<i64>)>;
         let mut best: BestMap = HashMap::new();
@@ -1508,6 +1508,8 @@ impl LexiconIndex {
                 .or_insert((rank, reason, kind, topic_id));
             if rank < slot.0 {
                 *slot = (rank, reason, kind, topic_id);
+            } else if slot.3.is_none() && topic_id.is_some() {
+                slot.3 = topic_id;
             }
             Ok(())
         };

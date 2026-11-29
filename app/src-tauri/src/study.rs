@@ -334,7 +334,10 @@ pub fn lookup_entry(
         None => match guard.lookup(key)? {
             Some(entry) => Some(entry),
             None if key.trim() != key => guard.lookup(key.trim())?,
-            None => None,
+            None => guard
+                .prefix_search(key.trim(), 1)
+                .ok()
+                .and_then(|mut list| list.pop()),
         },
     };
     let Some(entry) = found else {
@@ -1190,5 +1193,31 @@ mod tests {
                 "primeira página {cold_ms:.1} ms"
             );
         }
+    }
+
+    #[test]
+    fn lookup_entry_resolves_composite_subject_by_prefix_when_topic_id_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dtnt_syn.dct.twm");
+        gen_fixtures::generate_synthetic_study_dictionary_twm(&path).unwrap();
+
+        let module = ModuleInfo {
+            id: "dtnt_syn".into(),
+            path,
+            kind: ModuleKind::Dictionary,
+            state: ModuleState::Ready,
+            title: "DTNT Sintético".into(),
+            abbreviation: Some("DTNT".into()),
+            language: Some("por".into()),
+            language_name: Some("Português".into()),
+            description: None,
+            version: None,
+            size: 100,
+            has_strong: false,
+        };
+        let cache = StudyCache::new(STUDY_CACHE_CAPACITY);
+        let dto = lookup_entry(&cache, &module, "G2", None)
+            .expect("deve resolver por prefixo mesmo sem topic_id");
+        assert!(dto.title.starts_with("G2"));
     }
 }

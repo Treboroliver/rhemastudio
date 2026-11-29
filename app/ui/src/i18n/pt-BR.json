@@ -396,5 +396,10 @@
   "ctxSearchDitat": "Número DITAT/TWOT",
   "ctxNoResultsHint": "Sem resultado",
   "ctxCitesVerse": "cita este versículo",
-  "lexSearching": "Buscando no léxico…"
+  "lexSearching": "Buscando no léxico…",
+  "lexRelDirect": "Entradas deste número",
+  "lexRelLouwNida": "Louw-Nida",
+  "lexRelSameLemma": "Mesmo lema",
+  "lexRelCited": "Citado em outros verbetes ({count})",
+  "lexShowMore": "Mostrar mais"
 }
