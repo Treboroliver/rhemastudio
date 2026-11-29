@@ -273,7 +273,12 @@
                     <span
                       class="word-morph"
                       title={word.morph_explanation ?? word.morph_code}
-                    >{word.morph_short ?? word.morph_code}</span>
+                    >
+                      <code class="word-morph-raw">{word.morph_code}</code>
+                      {#if word.morph_short && word.morph_short !== word.morph_code}
+                        <span class="word-morph-short">{word.morph_short}</span>
+                      {/if}
+                    </span>
                   {/if}
                 </div>
               </button>

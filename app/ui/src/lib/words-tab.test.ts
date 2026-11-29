@@ -109,6 +109,7 @@ describe('Aba Palavras do versículo (E2b)', () => {
 
     expect(await screen.findByText('αβγδ')).toBeTruthy()
     expect(screen.getByText('abgd')).toBeTruthy()
+    expect(screen.getByText('V-AAI-3S')).toBeTruthy()
     expect(screen.getByText('Verbo, aoristo, ativo')).toBeTruthy()
     expect(screen.getByText('luz')).toBeTruthy()
     expect(screen.getByText('1 palavra(s) do original sem par na tradução.')).toBeTruthy()

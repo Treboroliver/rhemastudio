@@ -56,7 +56,10 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
       module_id: 'ara',
       total: 12,
       total_occurrences: 12,
-      items: []
+      items: [
+        { word: 'amar', n: 8, percent: 80.0 },
+        { word: 'gostar', n: 2, percent: 20.0 }
+      ]
     }))
 
     const loadRelatedFn = vi.fn(async () => ({
@@ -72,6 +75,7 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
       related: []
     }))
 
+    const onVerse = vi.fn()
     render(LexiconTab, {
       props: {
         t,
@@ -80,7 +84,7 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
           { number: 43, abbreviation: 'Jo' }
         ],
         request: { ids: ['G25'], seq: 1 },
-        onVerse: vi.fn(),
+        onVerse,
         onManageFolders: vi.fn(),
         loadRelatedFn,
         occurrencesFn,
@@ -109,5 +113,14 @@ describe('Ocorrências dinâmicas em LexiconTab', () => {
     await fireEvent.click(joBtn)
     expect(joBtn.getAttribute('aria-pressed')).toBe('false')
     expect(screen.getByText('Mt 5:43')).toBeTruthy()
+
+    // Gráfico de Traduções mais usadas espelha os chips e é acessível por teclado
+    const transChart = screen.getByRole('list', { name: 'Traduções' })
+    expect(transChart).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'amar: 8 (80.0%)' })).toBeTruthy()
+
+    // Clicar numa ocorrência navega na Bíblia ativa sem trocar de Bíblia (sem moduleId)
+    await fireEvent.click(screen.getByRole('button', { name: 'Jo 3:16' }))
+    expect(onVerse).toHaveBeenCalledWith({ book: 43, chapter: 3, verse: 16 })
   })
 })

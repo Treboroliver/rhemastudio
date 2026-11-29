@@ -309,6 +309,11 @@
     return Math.max(1, ...occData.by_book.map((b) => b.occurrences));
   });
 
+  const maxTranslationCount = $derived.by(() => {
+    if (!occTranslations?.items.length) return 1;
+    return Math.max(1, ...occTranslations.items.map((item) => item.n));
+  });
+
   function bookLabel(bookNum: number): string {
     const found = books.find((b) => b.number === bookNum);
     return found?.abbreviation ?? `#${bookNum}`;
@@ -1352,6 +1357,28 @@
                             </span>
                           {/each}
                         </div>
+                        <ul class="occ-trans-bars" aria-label={t("occTranslations")}>
+                          {#each occTranslations.items as item (item.word)}
+                            <li>
+                              <button
+                                type="button"
+                                class="occ-trans-row"
+                                aria-label={`${item.word}: ${item.n} (${item.percent.toFixed(1)}%)`}
+                              >
+                                <span class="occ-trans-name">{item.word}</span>
+                                <span class="occ-bar-track" aria-hidden="true">
+                                  <span
+                                    class="occ-bar-fill"
+                                    style={`width: ${Math.max(4, Math.round((item.n / maxTranslationCount) * 100))}%`}
+                                  ></span>
+                                </span>
+                                <span class="occ-book-count"
+                                  >{item.n} ({item.percent.toFixed(0)}%)</span
+                                >
+                              </button>
+                            </li>
+                          {/each}
+                        </ul>
                       </div>
                     {/if}
 
@@ -1417,7 +1444,6 @@
                                   book: item.book,
                                   chapter: item.chapter,
                                   verse: item.verse,
-                                  moduleId: occSelectedBible ?? undefined,
                                 })}
                             >
                               {`${bookLabel(item.book)} ${item.chapter}:${item.verse}${item.n > 1 ? ` (${item.n}×)` : ""}`}
@@ -1661,6 +1687,41 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
     opacity: 0.85;
+  }
+
+  .occ-trans-bars {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .occ-trans-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 8rem) 1fr auto;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    font-size: 0.85rem;
+  }
+
+  .occ-trans-row:focus-visible {
+    outline: 1px solid var(--accent, #c28b42);
+  }
+
+  .occ-trans-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .occ-refs {
