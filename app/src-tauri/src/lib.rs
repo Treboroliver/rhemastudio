@@ -523,6 +523,7 @@ fn verse_text(
     verse_end: u16,
     bible_id: String,
     show_numbers: Option<bool>,
+    source_tradition: Option<String>,
 ) -> Result<doc_nodes::VerseTextDto, ApiError> {
     let catalog = state
         .catalog
@@ -540,7 +541,7 @@ fn verse_text(
         &settings.selected_bible_ids,
         settings.default_bible_id.as_deref(),
     );
-    doc_nodes::verse_text(
+    doc_nodes::verse_text_with_tradition(
         &state.readers,
         module,
         book,
@@ -549,7 +550,35 @@ fn verse_text(
         verse_end,
         show_numbers,
         &settings.interface_language,
+        source_tradition.as_deref(),
     )
+}
+
+#[tauri::command]
+async fn bible_versification(
+    module_id: String,
+    state: State<'_, AppState>,
+) -> Result<reader::BibleVersificationDto, ApiError> {
+    let trimmed = module_id.trim().to_string();
+    if trimmed.is_empty() || trimmed.len() > 200 {
+        return Err(ApiError::new(
+            "invalid_module_id",
+            "Identificador de módulo inválido.",
+        ));
+    }
+    let catalog = state
+        .catalog
+        .lock()
+        .map_err(|_| ApiError::internal("catálogo indisponível"))?
+        .clone();
+    let module = catalog
+        .into_iter()
+        .find(|m| m.id == trimmed)
+        .ok_or_else(|| ApiError::new("module_not_found", "Bíblia não encontrada na biblioteca."))?;
+    let readers = Arc::clone(&state.readers);
+    tauri::async_runtime::spawn_blocking(move || readers.bible_versification_dto(&module))
+        .await
+        .map_err(|error| ApiError::internal(error.to_string()))?
 }
 
 #[tauri::command]
@@ -750,6 +779,7 @@ async fn verse_words(
     verse: u16,
     base_original: Option<String>,
     base_translation: Option<String>,
+    source_tradition: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<words::VerseWordsDto, ApiError> {
     let (catalog, settings) = study_snapshot(&state)?;
@@ -757,7 +787,7 @@ async fn verse_words(
     let study_cache = Arc::clone(&state.study);
     let lex_state = Arc::clone(&state.lex);
     tauri::async_runtime::spawn_blocking(move || {
-        words::verse_words(
+        words::verse_words_with_tradition(
             &readers,
             &study_cache,
             &lex_state,
@@ -768,6 +798,7 @@ async fn verse_words(
             verse,
             base_original.as_deref(),
             base_translation.as_deref(),
+            source_tradition.as_deref(),
         )
     })
     .await
@@ -1004,6 +1035,7 @@ pub fn run() {
             strong_translations,
             morph_decode,
             verse_words,
+            bible_versification,
             get_verse_snapshot,
             get_lexicon_snapshot,
             get_commentary_index,

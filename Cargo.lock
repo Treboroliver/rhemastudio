@@ -126,6 +126,7 @@ dependencies = [
  "rhema-refs",
  "rhema-sermon",
  "rhema-twformat",
+ "rhema-versification",
  "serde",
  "serde_json",
  "tauri",

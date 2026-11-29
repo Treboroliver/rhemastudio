@@ -7,10 +7,11 @@ use rhema_core::{Book, ModuleError, ModuleKind, Node, StrongLang, Testament, Ver
 use rhema_lexicon::{detect_bible_language, extract_strong};
 use rhema_library::{ModuleInfo, ModuleState};
 use rhema_twformat::{BibleScope, OntReader, plain_text, tokenize_markup};
+use rhema_versification::{MappedTarget, Tradition};
 use serde::Serialize;
 
 use crate::lex::{self, LexState};
-use crate::reader::{ApiError, ReaderCache};
+use crate::reader::{ApiError, ReaderCache, resolve_source_tradition};
 use crate::study::{self, StudyCache};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -55,6 +56,8 @@ pub struct VerseWordsDto {
     pub words: Vec<VerseWordDto>,
     pub unmatched_original_count: usize,
     pub unmatched_translations: Vec<UnmatchedTranslationDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mapped_from: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -459,6 +462,88 @@ fn plain_from_ui_nodes(nodes: &[crate::reader::UiNode]) -> String {
     out
 }
 
+fn format_short_ref(r: VerseRef) -> String {
+    format!("{} {}:{}", r.book.primary_abbreviation_pt(), r.chapter, r.verse)
+}
+
+fn read_mapped_verse_line(
+    readers: &ReaderCache,
+    module: &ModuleInfo,
+    orig_ref: VerseRef,
+    source_tradition: Option<&str>,
+) -> Result<(Option<String>, Option<String>), ApiError> {
+    let target_tradition = readers.detect_versification(module)?.tradition;
+    let Some(from_tradition) = resolve_source_tradition(
+        orig_ref.book,
+        orig_ref.chapter,
+        orig_ref.verse,
+        source_tradition,
+        &target_tradition,
+    ) else {
+        return Ok((None, None));
+    };
+
+    let targets = rhema_versification::map_ref(orig_ref, &from_tradition, &target_tradition);
+    let mut read_refs = Vec::new();
+    let mut is_absent = false;
+    for target in targets {
+        match target {
+            MappedTarget::Verse(r) => read_refs.push(r),
+            MappedTarget::Range { start, end } => {
+                if start.book == end.book && start.chapter == end.chapter {
+                    for rv in start.verse..=end.verse {
+                        read_refs.push(VerseRef::new(start.book, start.chapter, rv));
+                        if read_refs.len() >= 20 {
+                            break;
+                        }
+                    }
+                } else {
+                    read_refs.push(start);
+                }
+            }
+            MappedTarget::Absent {
+                merged_into: Some(r),
+            } => read_refs.push(r),
+            MappedTarget::Absent { merged_into: None } => is_absent = true,
+        }
+    }
+
+    if read_refs.is_empty() || is_absent {
+        return Ok((None, None));
+    }
+
+    let was_mapped = read_refs.len() != 1 || read_refs[0] != orig_ref;
+    let mapped_note = if was_mapped {
+        let dest = if read_refs.len() == 1 {
+            format_short_ref(read_refs[0])
+        } else {
+            format!(
+                "{}-{}",
+                format_short_ref(read_refs[0]),
+                read_refs[read_refs.len() - 1].verse
+            )
+        };
+        Some(format!("{} → {dest}", format_short_ref(orig_ref)))
+    } else {
+        None
+    };
+
+    let reader = readers.get_or_open(module)?;
+    let mut lines = Vec::new();
+    for r in read_refs {
+        match reader.verse_by_ref(r) {
+            Ok(line) if !line.trim().is_empty() => lines.push(line),
+            Ok(_) | Err(ModuleError::VerseNotFound(_)) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    if lines.is_empty() {
+        Ok((None, mapped_note))
+    } else {
+        Ok((Some(lines.join(" ")), mapped_note))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn verse_words(
     readers: &ReaderCache,
@@ -472,6 +557,35 @@ pub fn verse_words(
     base_original: Option<&str>,
     base_translation: Option<&str>,
 ) -> Result<VerseWordsDto, ApiError> {
+    verse_words_with_tradition(
+        readers,
+        study_cache,
+        lex_state,
+        catalog,
+        lexicon_ids,
+        book_num,
+        chapter,
+        verse,
+        base_original,
+        base_translation,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn verse_words_with_tradition(
+    readers: &ReaderCache,
+    study_cache: &StudyCache,
+    lex_state: &LexState,
+    catalog: &[ModuleInfo],
+    lexicon_ids: Option<&[String]>,
+    book_num: u8,
+    chapter: u16,
+    verse: u16,
+    base_original: Option<&str>,
+    base_translation: Option<&str>,
+    source_tradition: Option<&str>,
+) -> Result<VerseWordsDto, ApiError> {
     let Some(book) = Book::from_number(book_num) else {
         return Err(ApiError::new(
             "invalid_reference",
@@ -484,7 +598,22 @@ pub fn verse_words(
             "Capítulo fora dos limites do livro.",
         ));
     };
-    if verse == 0 || verse > max_v {
+    if verse == 0 {
+        return Err(ApiError::new(
+            "invalid_reference",
+            "Versículo fora dos limites do capítulo.",
+        ));
+    }
+    if verse > max_v
+        && resolve_source_tradition(
+            book,
+            chapter,
+            verse,
+            source_tradition,
+            &Tradition::English,
+        )
+        .is_none()
+    {
         return Err(ApiError::new(
             "invalid_reference",
             "Versículo fora dos limites do capítulo.",
@@ -584,6 +713,7 @@ pub fn verse_words(
             words: Vec::new(),
             unmatched_original_count: 0,
             unmatched_translations: Vec::new(),
+            mapped_from: None,
         });
     }
 
@@ -600,25 +730,23 @@ pub fn verse_words(
     // Modo só português quando não há Bíblia original para o testamento
     let Some(orig_cand) = chosen_orig else {
         let pt_cand = chosen_pt.expect("pt_candidates não vazio");
-        let pt_reader = readers.get_or_open(pt_cand.module)?;
-        let pt_line = match pt_reader.verse_by_ref(vref) {
-            Ok(line) if !line.trim().is_empty() => line,
-            Ok(_) | Err(ModuleError::VerseNotFound(_)) => {
-                return Ok(VerseWordsDto {
-                    book: book_num,
-                    chapter,
-                    verse,
-                    mode: "verse_missing_in_base",
-                    original_module_id: None,
-                    translation_module_id: Some(pt_cand.module.id.clone()),
-                    available_originals,
-                    available_translations,
-                    words: Vec::new(),
-                    unmatched_original_count: 0,
-                    unmatched_translations: Vec::new(),
-                });
-            }
-            Err(err) => return Err(err.into()),
+        let (pt_line_opt, mapped_from) =
+            read_mapped_verse_line(readers, pt_cand.module, vref, source_tradition)?;
+        let Some(pt_line) = pt_line_opt else {
+            return Ok(VerseWordsDto {
+                book: book_num,
+                chapter,
+                verse,
+                mode: "verse_missing_in_base",
+                original_module_id: None,
+                translation_module_id: Some(pt_cand.module.id.clone()),
+                available_originals,
+                available_translations,
+                words: Vec::new(),
+                unmatched_original_count: 0,
+                unmatched_translations: Vec::new(),
+                mapped_from,
+            });
         };
         let pt_tokens = extract_pt_tokens(&pt_line);
         let mut words = Vec::with_capacity(pt_tokens.len());
@@ -660,35 +788,39 @@ pub fn verse_words(
             words,
             unmatched_original_count: 0,
             unmatched_translations: Vec::new(),
+            mapped_from,
         });
     };
 
-    let orig_reader = readers.get_or_open(orig_cand.module)?;
-    let orig_line = match orig_reader.verse_by_ref(vref) {
-        Ok(line) if !line.trim().is_empty() => line,
-        Ok(_) | Err(ModuleError::VerseNotFound(_)) => {
-            return Ok(VerseWordsDto {
-                book: book_num,
-                chapter,
-                verse,
-                mode: "verse_missing_in_base",
-                original_module_id: Some(orig_cand.module.id.clone()),
-                translation_module_id: chosen_pt.map(|c| c.module.id.clone()),
-                available_originals,
-                available_translations,
-                words: Vec::new(),
-                unmatched_original_count: 0,
-                unmatched_translations: Vec::new(),
-            });
-        }
-        Err(err) => return Err(err.into()),
+    let (orig_line_opt, orig_mapped_from) =
+        read_mapped_verse_line(readers, orig_cand.module, vref, source_tradition)?;
+    let Some(orig_line) = orig_line_opt else {
+        return Ok(VerseWordsDto {
+            book: book_num,
+            chapter,
+            verse,
+            mode: "verse_missing_in_base",
+            original_module_id: Some(orig_cand.module.id.clone()),
+            translation_module_id: chosen_pt.map(|c| c.module.id.clone()),
+            available_originals,
+            available_translations,
+            words: Vec::new(),
+            unmatched_original_count: 0,
+            unmatched_translations: Vec::new(),
+            mapped_from: orig_mapped_from,
+        });
     };
 
+    let mut mapped_from = orig_mapped_from;
     let pt_tokens = if let Some(pt_cand) = chosen_pt {
-        let pt_reader = readers.get_or_open(pt_cand.module)?;
-        match pt_reader.verse_by_ref(vref) {
-            Ok(line) if !line.trim().is_empty() => extract_pt_tokens(&line),
-            Ok(_) | Err(ModuleError::VerseNotFound(_)) => {
+        let (pt_line_opt, pt_mapped_from) =
+            read_mapped_verse_line(readers, pt_cand.module, vref, source_tradition)?;
+        if mapped_from.is_none() {
+            mapped_from = pt_mapped_from;
+        }
+        match pt_line_opt {
+            Some(line) => extract_pt_tokens(&line),
+            None => {
                 return Ok(VerseWordsDto {
                     book: book_num,
                     chapter,
@@ -701,9 +833,9 @@ pub fn verse_words(
                     words: Vec::new(),
                     unmatched_original_count: 0,
                     unmatched_translations: Vec::new(),
+                    mapped_from,
                 });
             }
-            Err(err) => return Err(err.into()),
         }
     } else {
         Vec::new()
@@ -776,6 +908,7 @@ pub fn verse_words(
         words,
         unmatched_original_count,
         unmatched_translations,
+        mapped_from,
     })
 }
 

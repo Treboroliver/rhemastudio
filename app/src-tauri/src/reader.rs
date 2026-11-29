@@ -4,10 +4,12 @@
 //! A interface nunca recebe marcação bruta do módulo: apenas árvores estruturadas.
 
 use std::collections::HashMap;
+use std::fs;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
+use std::time::UNIX_EPOCH;
 
 use rhema_core::{
     Book, LinkTarget, ModuleError, Node, StrongLang, Testament, VerseRange, VerseRef,
@@ -15,6 +17,7 @@ use rhema_core::{
 use rhema_library::{ModuleInfo, ModuleState};
 use rhema_refs::{FormatStyle, Language, RefError, format, parse, suggest_books};
 use rhema_twformat::{OntReader, normalize_strong_key};
+use rhema_versification::{BibleShape, DetectionResult, Tradition};
 use serde::Serialize;
 
 /// Quantidade máxima de Bíblias abertas ao mesmo tempo.
@@ -345,10 +348,34 @@ pub struct AlignedChaptersDto {
     pub rows: Vec<AlignedVerseDto>,
 }
 
+#[derive(Debug, Clone)]
+struct CachedVersification {
+    size: u64,
+    modified_ns: u128,
+    result: DetectionResult,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct DecisiveChapterDto {
+    pub book: u8,
+    pub chapter: u16,
+    pub verse_count: Option<u16>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct BibleVersificationDto {
+    pub module_id: String,
+    pub tradition: String,
+    pub tradition_label: String,
+    pub confidence: f32,
+    pub decisive_chapters: Vec<DecisiveChapterDto>,
+}
+
 /// Cache LRU de leitores abertos. O primeiro item é o menos usado recentemente.
 pub struct ReaderCache {
     capacity: usize,
     entries: Mutex<Vec<(String, Arc<OntReader>)>>,
+    versification: Mutex<HashMap<String, CachedVersification>>,
     opens: AtomicUsize,
 }
 
@@ -357,6 +384,7 @@ impl ReaderCache {
         Self {
             capacity: capacity.max(1),
             entries: Mutex::new(Vec::new()),
+            versification: Mutex::new(HashMap::new()),
             opens: AtomicUsize::new(0),
         }
     }
@@ -405,6 +433,117 @@ impl ReaderCache {
         }
         Ok(reader)
     }
+
+    /// Detecta (ou retorna do cache) a tradição de versificação de um módulo bíblico.
+    /// O cache é invalidado automaticamente quando tamanho ou data de modificação do arquivo mudam.
+    pub(crate) fn detect_versification(
+        &self,
+        module: &ModuleInfo,
+    ) -> Result<DetectionResult, ApiError> {
+        ensure_readable_bible(module)?;
+        let meta = fs::metadata(&module.path).map_err(|e| ApiError::from(ModuleError::Io(e.to_string())))?;
+        let size = meta.len();
+        let modified_ns = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+
+        {
+            let guard = self
+                .versification
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(cached) = guard.get(&module.id)
+                && cached.size == size
+                && cached.modified_ns == modified_ns
+            {
+                return Ok(cached.result.clone());
+            }
+        }
+
+        let reader = self.get_or_open(module)?;
+        let snap = reader.shape_snapshot();
+        let shape = BibleShape::from_counts(
+            snap.chapters,
+            snap.text_before_v1,
+            snap.verse_word_counts,
+        );
+        let result = rhema_versification::detect_tradition(&shape);
+
+        let mut guard = self
+            .versification
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.insert(
+            module.id.clone(),
+            CachedVersification {
+                size,
+                modified_ns,
+                result: result.clone(),
+            },
+        );
+        Ok(result)
+    }
+
+    pub(crate) fn bible_versification_dto(
+        &self,
+        module: &ModuleInfo,
+    ) -> Result<BibleVersificationDto, ApiError> {
+        let det = self.detect_versification(module)?;
+        Ok(BibleVersificationDto {
+            module_id: module.id.clone(),
+            tradition: det.tradition.code(),
+            tradition_label: det.tradition.label_pt(),
+            confidence: det.confidence,
+            decisive_chapters: det
+                .decisive_chapters
+                .into_iter()
+                .map(|c| DecisiveChapterDto {
+                    book: c.book,
+                    chapter: c.chapter,
+                    verse_count: c.verse_count,
+                })
+                .collect(),
+        })
+    }
+}
+
+/// Infere uma tradição de origem compatível quando o versículo pedido excede o limite KJV
+/// (ex.: Ap 12:18, 1Sm 20:43, 1Rs 22:54) ou usa a tradição explicitamente informada.
+pub(crate) fn resolve_source_tradition(
+    book: Book,
+    chapter: u16,
+    verse: u16,
+    explicit: Option<&str>,
+    target: &Tradition,
+) -> Option<Tradition> {
+    if let Some(code) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(Tradition::from_code(code));
+    }
+    let max_kjv = book.verses_in_chapter(chapter).unwrap_or(0);
+    if verse <= max_kjv {
+        return Some(Tradition::English);
+    }
+    let candidates = [
+        Tradition::Other("NRSV".to_string()),
+        Tradition::Greek,
+        Tradition::Latin,
+        Tradition::Hebrew,
+    ];
+    let vref = VerseRef::new(book, chapter, verse);
+    for cand in candidates {
+        let mapped = rhema_versification::map_ref(vref, &cand, target);
+        if mapped.iter().any(|m| match m {
+            rhema_versification::MappedTarget::Verse(r) => *r != vref && r.is_valid(),
+            rhema_versification::MappedTarget::Range { start, .. } => start.is_valid(),
+            rhema_versification::MappedTarget::Absent { merged_into } => merged_into.is_some(),
+        }) {
+            return Some(cand);
+        }
+    }
+    None
 }
 
 /// Recusa módulos protegidos, não prontos ou que não são Bíblias, antes de abrir qualquer arquivo.

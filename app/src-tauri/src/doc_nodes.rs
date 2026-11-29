@@ -6,10 +6,13 @@ use std::cmp::Ordering;
 use rhema_core::{Book, ModuleKind, Node, VerseRange, VerseRef};
 use rhema_library::{ModuleInfo, ModuleState};
 use rhema_refs::{FormatStyle, Language, format, parse};
+use rhema_versification::MappedTarget;
 use serde::Serialize;
 
 use crate::lex;
-use crate::reader::{ApiError, ReaderCache, UiNode, ensure_readable_bible, parse_language};
+use crate::reader::{
+    ApiError, ReaderCache, UiNode, ensure_readable_bible, parse_language, resolve_source_tradition,
+};
 use crate::snapshot::MAX_SNAPSHOT_VERSES;
 use crate::study::StudyCache;
 
@@ -31,6 +34,8 @@ pub struct VerseTextDto {
     pub show_numbers: bool,
     pub text: String,
     pub missing_verses: Vec<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mapped_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -242,6 +247,39 @@ pub fn verse_text(
     show_numbers: Option<bool>,
     interface_language: &str,
 ) -> Result<VerseTextDto, ApiError> {
+    verse_text_with_tradition(
+        cache,
+        module,
+        book_num,
+        chapter,
+        verse_start,
+        verse_end,
+        show_numbers,
+        interface_language,
+        None,
+    )
+}
+
+fn format_raw_ref(book: Book, chapter: u16, verse: u16, lang: Language) -> String {
+    let abbr = match lang {
+        Language::PtBr => book.primary_abbreviation_pt(),
+        Language::En => book.primary_abbreviation_en(),
+    };
+    format!("{abbr} {chapter}:{verse}")
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn verse_text_with_tradition(
+    cache: &ReaderCache,
+    module: &ModuleInfo,
+    book_num: u8,
+    chapter: u16,
+    verse_start: u16,
+    verse_end: u16,
+    show_numbers: Option<bool>,
+    interface_language: &str,
+    source_tradition: Option<&str>,
+) -> Result<VerseTextDto, ApiError> {
     ensure_readable_bible(module)?;
     let book = Book::from_number(book_num)
         .ok_or_else(|| ApiError::new("invalid_reference", format!("Livro inválido: {book_num}")))?;
@@ -258,13 +296,6 @@ pub fn verse_text(
         Ordering::Greater => (verse_end, verse_start),
         _ => (verse_start, verse_end),
     };
-    let max_v = book.verses_in_chapter(chapter).unwrap_or(0);
-    if v_start > max_v || v_end > max_v {
-        return Err(ApiError::new(
-            "invalid_reference",
-            format!("Versículo fora do limite do capítulo ({max_v})."),
-        ));
-    }
     let count = usize::from(v_end.saturating_sub(v_start)) + 1;
     if count > MAX_SNAPSHOT_VERSES {
         return Err(ApiError {
@@ -276,33 +307,119 @@ pub fn verse_text(
         });
     }
 
-    let range = VerseRange::new(
-        VerseRef::new(book, chapter, v_start),
-        VerseRef::new(book, chapter, v_end),
+    let target_tradition = cache.detect_versification(module)?.tradition;
+    let max_v = book.verses_in_chapter(chapter).unwrap_or(0);
+    let from_tradition = resolve_source_tradition(
+        book,
+        chapter,
+        v_end,
+        source_tradition,
+        &target_tradition,
     )
-    .map_err(|e| ApiError::new("invalid_reference", e.to_string()))?;
+    .ok_or_else(|| {
+        ApiError::new(
+            "invalid_reference",
+            format!("Versículo fora do limite do capítulo ({max_v})."),
+        )
+    })?;
+
     let lang = parse_language(interface_language);
-    let reference_label = format(&range, lang, FormatStyle::Short);
+    let reference_label = if v_end <= max_v {
+        let range = VerseRange::new(
+            VerseRef::new(book, chapter, v_start),
+            VerseRef::new(book, chapter, v_end),
+        )
+        .map_err(|e| ApiError::new("invalid_reference", e.to_string()))?;
+        format(&range, lang, FormatStyle::Short)
+    } else if v_start == v_end {
+        format_raw_ref(book, chapter, v_start, lang)
+    } else {
+        format!(
+            "{}-{v_end}",
+            format_raw_ref(book, chapter, v_start, lang)
+        )
+    };
+
     let numbered = show_numbers.unwrap_or(count > 1);
     let abbr = bible_abbr(module);
 
     let reader = cache.get_or_open(module)?;
     let mut parts = Vec::with_capacity(count);
     let mut missing = Vec::new();
+    let mut mapped_notes = Vec::new();
+
     for v in v_start..=v_end {
-        match reader.verse_nodes(book, chapter, v) {
-            Ok(nodes) => {
-                let txt = verse_plain_text(&nodes);
-                if txt.is_empty() {
-                    missing.push(v);
-                } else if numbered {
-                    parts.push(format!("{v} {txt}"));
-                } else {
-                    parts.push(txt);
+        let orig_ref = VerseRef::new(book, chapter, v);
+        let targets = rhema_versification::map_ref(orig_ref, &from_tradition, &target_tradition);
+        let mut read_refs: Vec<VerseRef> = Vec::new();
+        let mut is_absent = false;
+
+        for target in targets {
+            match target {
+                MappedTarget::Verse(r) => read_refs.push(r),
+                MappedTarget::Range { start, end } => {
+                    if start.book == end.book && start.chapter == end.chapter {
+                        for rv in start.verse..=end.verse {
+                            read_refs.push(VerseRef::new(start.book, start.chapter, rv));
+                            if read_refs.len() >= MAX_SNAPSHOT_VERSES {
+                                break;
+                            }
+                        }
+                    } else {
+                        read_refs.push(start);
+                    }
+                }
+                MappedTarget::Absent {
+                    merged_into: Some(r),
+                } => read_refs.push(r),
+                MappedTarget::Absent { merged_into: None } => {
+                    is_absent = true;
                 }
             }
-            Err(_) => {
-                missing.push(v);
+        }
+
+        if read_refs.is_empty() || is_absent {
+            missing.push(v);
+            continue;
+        }
+
+        let was_mapped = read_refs.len() != 1 || read_refs[0] != orig_ref;
+        if was_mapped {
+            let dest_label = if read_refs.len() == 1 {
+                format_raw_ref(read_refs[0].book, read_refs[0].chapter, read_refs[0].verse, lang)
+            } else {
+                let first = read_refs[0];
+                let last = read_refs[read_refs.len() - 1];
+                format!(
+                    "{}-{}",
+                    format_raw_ref(first.book, first.chapter, first.verse, lang),
+                    last.verse
+                )
+            };
+            mapped_notes.push(format!(
+                "{} → {dest_label}",
+                format_raw_ref(book, chapter, v, lang)
+            ));
+        }
+
+        let mut verse_fragments = Vec::new();
+        for target in read_refs {
+            if let Ok(nodes) = reader.verse_nodes(target.book, target.chapter, target.verse) {
+                let txt = verse_plain_text(&nodes);
+                if !txt.is_empty() {
+                    verse_fragments.push(txt);
+                }
+            }
+        }
+
+        if verse_fragments.is_empty() {
+            missing.push(v);
+        } else {
+            let joined = verse_fragments.join(" ");
+            if numbered {
+                parts.push(format!("{v} {joined}"));
+            } else {
+                parts.push(joined);
             }
         }
     }
@@ -313,6 +430,12 @@ pub fn verse_text(
         "partial"
     } else {
         "ok"
+    };
+
+    let mapped_from = if mapped_notes.is_empty() {
+        None
+    } else {
+        Some(mapped_notes.join("; "))
     };
 
     Ok(VerseTextDto {
@@ -328,6 +451,7 @@ pub fn verse_text(
         show_numbers: numbered,
         text: parts.join(" "),
         missing_verses: missing,
+        mapped_from,
     })
 }
 
@@ -787,5 +911,26 @@ mod tests {
             p(&lc_us, 50),
             p(&lc_us, 95)
         );
+    }
+
+    #[test]
+    fn verse_text_maps_out_of_kjv_bounds_and_caches_versification() {
+        let dir = tempfile::tempdir().unwrap();
+        let module = write_synthetic_nt(dir.path(), "syn.nt", "Texto sintetico.");
+
+        let cache = ReaderCache::new(4);
+        // Ap 12:17-18 em Bíblia inglesa (KJV): 18 mapeia para Ap 13:1
+        let dto = verse_text(&cache, &module, 66, 12, 17, 18, Some(true), "pt-BR").unwrap();
+        assert_eq!(dto.status, "ok");
+        assert!(dto.missing_verses.is_empty());
+        assert!(dto.mapped_from.as_deref().is_some_and(|m| m.contains("12:18")));
+        assert!(dto.mapped_from.as_deref().is_some_and(|m| m.contains("13:1")));
+
+        // Segunda chamada usa cache de versificação sem reabrir o arquivo
+        let open_before = cache.open_count();
+        let det1 = cache.detect_versification(&module).unwrap();
+        let det2 = cache.detect_versification(&module).unwrap();
+        assert_eq!(det1.tradition, det2.tradition);
+        assert_eq!(cache.open_count(), open_before);
     }
 }
