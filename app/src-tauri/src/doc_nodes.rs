@@ -637,7 +637,14 @@ fn try_match_ref_at(text: &str, start: usize, lang: Language) -> Option<(usize, 
         return None;
     }
 
-    let outcome = parse(candidate, lang);
+    let normalized_candidate;
+    let parse_input = if candidate.contains('\u{00a0}') {
+        normalized_candidate = candidate.replace('\u{00a0}', " ");
+        normalized_candidate.as_str()
+    } else {
+        candidate
+    };
+    let outcome = parse(parse_input, lang);
     if outcome.faixas.len() == 1 && outcome.erros.is_empty() {
         let range = outcome.faixas[0];
         let end_byte = start + candidate.len();

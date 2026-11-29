@@ -65,14 +65,18 @@
   let detectNotice = $state<string | null>(null)
   let suppressEmit = false
   let applyingAutoDetect = false
+  let skipNextSchedule = false
   let autoDetectTimer: ReturnType<typeof setTimeout> | undefined
   let lastEditedBlock: { from: number; to: number } | null = null
 
-  async function autoDetectInRange(range?: { from: number; to: number }) {
+  async function autoDetectInRange(
+    range?: { from: number; to: number },
+    options?: { addToHistory?: boolean }
+  ) {
     if (!editor || !onDetectRefsFn || !autoDetectRefs || applyingAutoDetect) return
     applyingAutoDetect = true
     try {
-      await detectAndMarkReferences(editor, onDetectRefsFn, 'document', range)
+      await detectAndMarkReferences(editor, onDetectRefsFn, 'document', range, options)
     } catch {
       // Silencioso na detecção automática para nunca atrapalhar a digitação.
     } finally {
@@ -195,14 +199,30 @@
               }
             }
           }
-          if (autoDetectRefs && onDetectRefsFn) {
-            setTimeout(() => void autoDetectInRange(), 0)
-          }
           return false
         }
       },
-      onTransaction() {
+      onTransaction({ transaction }) {
         revision += 1
+        if (autoDetectRefs && onDetectRefsFn && transaction.getMeta('paste') && transaction.docChanged) {
+          let from = Number.POSITIVE_INFINITY
+          let to = 0
+          for (let i = 0; i < transaction.mapping.maps.length; i++) {
+            transaction.mapping.maps[i].forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+              if (newStart < from) from = newStart
+              if (newEnd > to) to = newEnd
+            })
+          }
+          if (Number.isFinite(from) && to > from) {
+            clearTimeout(autoDetectTimer)
+            autoDetectTimer = undefined
+            lastEditedBlock = null
+            skipNextSchedule = true
+            queueMicrotask(() => {
+              void autoDetectInRange({ from, to }, { addToHistory: false })
+            })
+          }
+        }
       },
       onSelectionUpdate({ editor: ed }) {
         if (!autoDetectRefs || !onDetectRefsFn || !lastEditedBlock) return
@@ -220,7 +240,11 @@
         wordCount = countWordsInDoc(json)
         if (!suppressEmit) {
           onChange?.(json)
-          if (!applyingAutoDetect) scheduleAutoDetect(ed)
+          if (skipNextSchedule) {
+            skipNextSchedule = false
+          } else if (!applyingAutoDetect) {
+            scheduleAutoDetect(ed)
+          }
         }
       }
     })

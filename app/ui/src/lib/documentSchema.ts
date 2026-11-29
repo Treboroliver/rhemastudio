@@ -930,7 +930,8 @@ export async function detectAndMarkReferences(
   editor: Editor,
   detectFn: (text: string) => Promise<DetectedRefDto[]>,
   scope: 'selection' | 'document' = 'document',
-  rangeOverride?: { from: number; to: number }
+  rangeOverride?: { from: number; to: number },
+  options?: { addToHistory?: boolean }
 ): Promise<number> {
   const { state } = editor
   const liveRefMark = state.schema.marks.liveRef
@@ -949,10 +950,38 @@ export async function detectAndMarkReferences(
       ? state.selection.to
       : docSize
 
-  const textBlocks: { pos: number; text: string }[] = []
+  interface TextSegment {
+    utf16Start: number
+    utf16End: number
+    pmStart: number
+  }
+  interface TextBlockEntry {
+    text: string
+    segments: TextSegment[]
+  }
+
+  const textBlocks: TextBlockEntry[] = []
   state.doc.nodesBetween(from, to, (node, pos) => {
     if (node.isTextblock && node.textContent.trim().length > 0) {
-      textBlocks.push({ pos: pos + 1, text: node.textContent })
+      let text = ''
+      const segments: TextSegment[] = []
+      node.descendants((child, childOffset) => {
+        if (child.isText && child.text) {
+          const utf16Start = text.length
+          text += child.text
+          segments.push({
+            utf16Start,
+            utf16End: text.length,
+            pmStart: pos + 1 + childOffset
+          })
+        } else if (child.type.name === 'hardBreak') {
+          text += '\n'
+        }
+        return false
+      })
+      if (text.trim().length > 0 && segments.length > 0) {
+        textBlocks.push({ text, segments })
+      }
       return false
     }
     return true
@@ -960,22 +989,35 @@ export async function detectAndMarkReferences(
 
   if (textBlocks.length === 0) return 0
 
-  const foundPerBlock: { pos: number; refs: DetectedRefDto[] }[] = []
+  const foundPerBlock: { segments: TextSegment[]; refs: DetectedRefDto[] }[] = []
   for (const block of textBlocks) {
     const found = await detectFn(block.text)
-    if (found.length > 0) foundPerBlock.push({ pos: block.pos, refs: found })
+    if (found.length > 0) foundPerBlock.push({ segments: block.segments, refs: found })
   }
   if (foundPerBlock.length === 0) return 0
+
+  const resolvePmPos = (segments: TextSegment[], utf16Offset: number): number | null => {
+    for (const seg of segments) {
+      if (utf16Offset >= seg.utf16Start && utf16Offset <= seg.utf16End) {
+        return seg.pmStart + (utf16Offset - seg.utf16Start)
+      }
+    }
+    return null
+  }
 
   // Revalida sobre o estado atual do editor após as chamadas assíncronas.
   const currentState = editor.state
   const curSize = currentState.doc.content.size
   let converted = 0
   let tr = currentState.tr
+  if (options?.addToHistory === false) {
+    tr = tr.setMeta('addToHistory', false)
+  }
   for (const block of foundPerBlock) {
     for (const ref of block.refs) {
-      const markFrom = block.pos + ref.start_utf16
-      const markTo = block.pos + ref.end_utf16
+      const markFrom = resolvePmPos(block.segments, ref.start_utf16)
+      const markTo = resolvePmPos(block.segments, ref.end_utf16)
+      if (markFrom === null || markTo === null) continue
       if (markFrom < from || markTo > Math.min(to, curSize) || markFrom >= markTo) continue
       if (currentState.doc.textBetween(markFrom, markTo, '') !== ref.raw) continue
       if (linkMark && currentState.doc.rangeHasMark(markFrom, markTo, linkMark)) continue
