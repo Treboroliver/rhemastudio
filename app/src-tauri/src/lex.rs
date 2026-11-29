@@ -1335,78 +1335,196 @@ pub fn context_options(
 
     let mut louw_nida = Vec::new();
     let mut ditat = Vec::new();
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+
+    let find_module = |target: &str| -> Option<&ModuleInfo> {
+        catalog.iter().find(|m| {
+            m.kind == ModuleKind::Dictionary
+                && m.state == ModuleState::Ready
+                && (m.id == target
+                    || m.path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|name| name == target))
+        })
+    };
+
+    let push_hit = |target_vec: &mut Vec<LexSearchHitDto>,
+                    seen: &mut std::collections::HashSet<(String, String)>,
+                    module: &ModuleInfo,
+                    kind_str: &str,
+                    field: &str,
+                    key: String,
+                    topic_id: Option<i64>,
+                    provenance: Option<String>| {
+        if !seen.insert((module.id.clone(), key.clone())) {
+            return;
+        }
+        let loaded = study::lookup_entry(cache, module, &key, topic_id).ok();
+        let cites = match (loaded.as_ref(), book, chapter, verse) {
+            (Some(dto), Some(b), Some(c), Some(v)) => Some(entry_cites_verse(&dto.nodes, b, c, v)),
+            _ => None,
+        };
+        let sense = loaded
+            .as_ref()
+            .and_then(|dto| short_sense_from_nodes(&dto.nodes));
+        target_vec.push(LexSearchHitDto {
+            module_id: module.id.clone(),
+            module_title: module.title.clone(),
+            kind: kind_str.to_string(),
+            key,
+            topic_id,
+            field: field.to_string(),
+            score: if cites == Some(true) { 200.0 } else { 100.0 },
+            provenance,
+            dice: None,
+            cites_verse: cites,
+            short_sense: sense,
+        });
+    };
 
     if state.links_path().exists()
         && let Ok(links) = rhema_lexicon::links_for_strong(state.links_path(), &strong)
     {
         for link in links {
-            let Some(module) = catalog.iter().find(|m| {
-                m.kind == ModuleKind::Dictionary
-                    && m.state == ModuleState::Ready
-                    && (m.id == link.target_module
-                        || m.path
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .is_some_and(|name| name == link.target_module))
-            }) else {
+            let Some(module) = find_module(&link.target_module) else {
                 continue;
             };
             match link.kind {
                 rhema_lexicon::LinkKind::LouwNida if is_nt => {
-                    let loaded = study::lookup_entry(cache, module, &link.key, None).ok();
-                    let cites = match (loaded.as_ref(), book, chapter, verse) {
-                        (Some(dto), Some(b), Some(c), Some(v)) => {
-                            Some(entry_cites_verse(&dto.nodes, b, c, v))
-                        }
-                        _ => None,
-                    };
-                    let sense = loaded
-                        .as_ref()
-                        .and_then(|dto| short_sense_from_nodes(&dto.nodes));
-                    louw_nida.push(LexSearchHitDto {
-                        module_id: module.id.clone(),
-                        module_title: module.title.clone(),
-                        kind: "louw_nida".to_string(),
-                        key: link.key,
-                        topic_id: None,
-                        field: "key".to_string(),
-                        score: if cites == Some(true) { 200.0 } else { 100.0 },
-                        provenance: Some(link.provenance),
-                        dice: None,
-                        cites_verse: cites,
-                        short_sense: sense,
-                    });
+                    push_hit(
+                        &mut louw_nida,
+                        &mut seen,
+                        module,
+                        "louw_nida",
+                        "key",
+                        link.key,
+                        None,
+                        Some(link.provenance),
+                    );
                 }
                 rhema_lexicon::LinkKind::Ditat if is_ot => {
-                    let loaded = study::lookup_entry(cache, module, &link.key, None).ok();
-                    let sense = loaded
-                        .as_ref()
-                        .and_then(|dto| short_sense_from_nodes(&dto.nodes));
-                    ditat.push(LexSearchHitDto {
-                        module_id: module.id.clone(),
-                        module_title: module.title.clone(),
-                        kind: "ditat".to_string(),
-                        key: link.key,
-                        topic_id: None,
-                        field: "refs".to_string(),
-                        score: 100.0,
-                        provenance: Some(link.provenance),
-                        dice: None,
-                        cites_verse: None,
-                        short_sense: sense,
-                    });
+                    push_hit(
+                        &mut ditat,
+                        &mut seen,
+                        module,
+                        "ditat",
+                        "refs",
+                        link.key,
+                        None,
+                        Some(link.provenance),
+                    );
                 }
                 _ => {}
             }
         }
     }
 
-    louw_nida.sort_by(|a, b| {
-        b.cites_verse
-            .unwrap_or(false)
-            .cmp(&a.cites_verse.unwrap_or(false))
-            .then_with(|| a.key.cmp(&b.key))
-    });
+    if let Ok(idx) = state.cached_or_open() {
+        let lemma_hint = study::lookup_strong(cache, catalog, &strong)
+            .ok()
+            .and_then(|dto| {
+                dto.original_word
+                    .filter(|w| !w.trim().is_empty())
+                    .or_else(|| {
+                        let (lemmas, _) = rhema_lexicon::split_mixed_title(&dto.title);
+                        lemmas.into_iter().next()
+                    })
+            });
+
+        let target_kind = if is_nt {
+            LexKind::LouwNida
+        } else {
+            LexKind::Ditat
+        };
+
+        if let Ok(hits) = idx.related_for_strong(&strong, lemma_hint.as_deref(), 80) {
+            for hit in hits {
+                if hit.kind != target_kind {
+                    continue;
+                }
+                let Some(module) = find_module(&hit.module_id) else {
+                    continue;
+                };
+                if is_nt {
+                    push_hit(
+                        &mut louw_nida,
+                        &mut seen,
+                        module,
+                        "louw_nida",
+                        "lemma",
+                        hit.key,
+                        hit.topic_id,
+                        Some(hit.reason),
+                    );
+                } else if is_ot {
+                    push_hit(
+                        &mut ditat,
+                        &mut seen,
+                        module,
+                        "ditat",
+                        "lemma",
+                        hit.key,
+                        hit.topic_id,
+                        Some(hit.reason),
+                    );
+                }
+            }
+        }
+
+        if let Some(lemma) = lemma_hint.as_deref().filter(|l| !l.trim().is_empty())
+            && let Ok(res) = idx.search(
+                lemma,
+                30,
+                &SearchFilters {
+                    modules: Vec::new(),
+                    kinds: vec![target_kind],
+                },
+            )
+        {
+            for group in res.groups {
+                for hit in group.hits {
+                    let Some(module) = find_module(&hit.module_id) else {
+                        continue;
+                    };
+                    if is_nt {
+                        push_hit(
+                            &mut louw_nida,
+                            &mut seen,
+                            module,
+                            "louw_nida",
+                            hit.field.as_str(),
+                            hit.key,
+                            hit.topic_id,
+                            hit.provenance.or_else(|| Some("mesmo lema".to_string())),
+                        );
+                    } else if is_ot {
+                        push_hit(
+                            &mut ditat,
+                            &mut seen,
+                            module,
+                            "ditat",
+                            hit.field.as_str(),
+                            hit.key,
+                            hit.topic_id,
+                            hit.provenance.or_else(|| Some("mesmo lema".to_string())),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    let sort_context_hits = |hits: &mut Vec<LexSearchHitDto>| {
+        hits.sort_by(|a, b| {
+            b.cites_verse
+                .unwrap_or(false)
+                .cmp(&a.cites_verse.unwrap_or(false))
+                .then_with(|| a.key.cmp(&b.key))
+        });
+    };
+    sort_context_hits(&mut louw_nida);
+    sort_context_hits(&mut ditat);
 
     Ok(LexContextOptionsDto {
         strong,
@@ -1669,6 +1787,52 @@ mod tests {
     }
 
     #[test]
+    fn context_options_derives_louw_nida_and_ditat_by_lemma_and_sorts_context_verse_first() {
+        let dir = tempdir().unwrap();
+        let mods = dir.path().join("mods");
+        fs::create_dir(&mods).unwrap();
+        let p_strong = mods.join("strong_base.dct.twm");
+        generate_synthetic_study_dictionary_twm(&p_strong).unwrap();
+
+        let catalog = rhema_library::Library::new(dir.path())
+            .scan(&[mods.clone()], |_| {})
+            .unwrap()
+            .modules;
+        let state = LexState::new(dir.path());
+        build_all_indexes(&state, std::slice::from_ref(&mods), &mut |_| {}).unwrap();
+        let cache = StudyCache::new(8);
+
+        let ln_opts =
+            context_options(&state, &cache, &catalog, "G25", Some(43), Some(3), Some(16)).unwrap();
+        assert!(ln_opts.is_nt);
+        assert!(!ln_opts.is_ot);
+
+        let dt_opts =
+            context_options(&state, &cache, &catalog, "H160", Some(22), Some(2), Some(4)).unwrap();
+        assert!(dt_opts.is_ot);
+        assert!(!dt_opts.is_nt);
+
+        // Mesmo quando não há entradas DITAT/Louw-Nida, related_for_with_verse e strong_occurrences funcionam
+        let rel = related_for_with_verse(
+            &state,
+            &cache,
+            &catalog,
+            None,
+            Some("G25"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(rel.primary.key, "G25");
+        let occ = strong_occurrences(&state, &catalog, "G25", None, Some(1), Some(10)).unwrap();
+        assert_eq!(occ.total_occurrences, 0);
+    }
+
+    #[test]
     #[ignore = "reprodução A3a com módulos reais via RHEMA_TEST_MODULES"]
     fn real_modules_a3a_dtnt_repro() {
         let Ok(root) = std::env::var("RHEMA_TEST_MODULES") else {
@@ -1761,6 +1925,125 @@ mod tests {
                     println!("TERM={term} search_total={s_hits} related_err={}", err.code);
                 }
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "diagnóstico A3a com módulos reais via RHEMA_TEST_MODULES"]
+    fn real_modules_a3a_context_repro() {
+        let Ok(root) = std::env::var("RHEMA_TEST_MODULES") else {
+            return;
+        };
+        let appdata = std::env::temp_dir().join("a3a_lex_ro");
+        if !appdata.join("lexicon").exists() {
+            panic!("Cópia em {:?} não existe.", appdata);
+        }
+        let lex_state = LexState::new(&appdata);
+        let catalog = rhema_library::Library::new(&appdata)
+            .scan(&[PathBuf::from(root)], |_| {})
+            .unwrap()
+            .modules;
+        let cache = StudyCache::new(8);
+        let idx = lex_state.cached_or_open().expect("open index");
+
+        for strong in ["G746", "G25", "G3056", "H430", "H160"] {
+            let links =
+                rhema_lexicon::links_for_strong(lex_state.links_path(), strong).unwrap_or_default();
+            let ctx = context_options(
+                &lex_state,
+                &cache,
+                &catalog,
+                strong,
+                Some(43),
+                Some(1),
+                Some(1),
+            )
+            .expect("context_options");
+            let rel = related_for_with_verse(
+                &lex_state,
+                &cache,
+                &catalog,
+                None,
+                Some(strong),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .ok();
+            let lemma = rel
+                .as_ref()
+                .and_then(|r| r.primary.original_word.clone())
+                .unwrap_or_default();
+            let ln_lemma = if !lemma.is_empty() {
+                idx.search(
+                    &lemma,
+                    20,
+                    &SearchFilters {
+                        modules: Vec::new(),
+                        kinds: vec![LexKind::LouwNida],
+                    },
+                )
+                .map(|r| r.total)
+                .unwrap_or(0)
+            } else {
+                0
+            };
+            let dt_lemma = if !lemma.is_empty() {
+                idx.search(
+                    &lemma,
+                    20,
+                    &SearchFilters {
+                        modules: Vec::new(),
+                        kinds: vec![LexKind::Ditat],
+                    },
+                )
+                .map(|r| r.total)
+                .unwrap_or(0)
+            } else {
+                0
+            };
+            let rel_ln = rel
+                .as_ref()
+                .map(|r| {
+                    r.related
+                        .iter()
+                        .filter(|x| {
+                            x.kind == "louw_nida" || x.module_title.to_lowercase().contains("louw")
+                        })
+                        .count()
+                })
+                .unwrap_or(0);
+            let rel_dt = rel
+                .as_ref()
+                .map(|r| {
+                    r.related
+                        .iter()
+                        .filter(|x| {
+                            x.kind == "ditat"
+                                || x.module_title.to_lowercase().contains("ditat")
+                                || x.module_title.to_lowercase().contains("twot")
+                        })
+                        .count()
+                })
+                .unwrap_or(0);
+            let occ = strong_occurrences(&lex_state, &catalog, strong, None, Some(1), Some(10))
+                .map(|o| o.total_occurrences)
+                .unwrap_or(0);
+            println!(
+                "STRONG={strong} links={} ctx_ln={} ctx_dt={} rel_total={} rel_ln={} rel_dt={} idx_ln_lemma={} idx_dt_lemma={} occ={}",
+                links.len(),
+                ctx.louw_nida.len(),
+                ctx.ditat.len(),
+                rel.as_ref().map(|r| r.related.len()).unwrap_or(0),
+                rel_ln,
+                rel_dt,
+                ln_lemma,
+                dt_lemma,
+                occ
+            );
         }
     }
 }

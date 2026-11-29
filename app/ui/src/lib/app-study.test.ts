@@ -146,6 +146,49 @@ function install(overrides: Partial<World> = {}) {
         if (result instanceof Error) throw apiError(result.message)
         return result
       }
+      case 'lex_index_status':
+        return {
+          state: 'ready',
+          stage: null,
+          module_index: 1,
+          module_count: 1,
+          percent: 100,
+          module_id: null,
+          entries_processed: 10,
+          message: null
+        }
+      case 'lex_context_options':
+        return { louw_nida: [], ditat: [] }
+      case 'lex_search':
+        return {
+          query: args.query,
+          total: 1,
+          shown: 1,
+          interpretations: [],
+          groups: [
+            {
+              label: 'Strong',
+              module_id: 'dict',
+              kind: 'strong',
+              is_suggestions: false,
+              is_linked: false,
+              hits: [
+                {
+                  module_id: 'dict',
+                  module_title: 'Módulo dict',
+                  kind: 'strong',
+                  key: 'G25',
+                  topic_id: 1,
+                  field: 'key',
+                  score: 100,
+                  provenance: null,
+                  dice: null
+                }
+              ]
+            }
+          ],
+          notes: []
+        }
       case 'get_commentary_index':
         return {
           book: args.book,
@@ -357,5 +400,18 @@ describe('painel de estudo no aplicativo', () => {
     expect(word.classList.contains('show-strong')).toBe(true)
     await fireEvent.click(word)
     expect(await screen.findByText('Verbete sintético G25')).toBeTruthy()
+  })
+
+  it('Buscar por no leitor da Bíblia executa lex_search imediatamente sem exigir Enter', async () => {
+    install({ settings: baseSettings({ study_panel_open: false }) })
+    await mountApp()
+    const word = document.querySelector('[data-verse="16"] button.strong-word') as HTMLElement
+    await fireEvent.contextMenu(word)
+    const searchByItem = await screen.findByRole('menuitem', { name: /Buscar por/i })
+    await fireEvent.click(searchByItem)
+    const ptItem = await screen.findByRole('menuitem', { name: /Palavra em português/i })
+    await fireEvent.click(ptItem)
+    await waitFor(() => expect(callsTo('lex_search').length).toBeGreaterThan(0))
+    expect(await screen.findByRole('option', { name: /G25/ })).toBeTruthy()
   })
 })
