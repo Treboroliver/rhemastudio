@@ -7,7 +7,9 @@ pub mod rtf;
 pub mod rvf;
 pub mod twm;
 
-pub use bible_reader::{should_use_utf8_for_windows_1252, BibleScope, OntReader, Utf8VerseProbe};
+pub use bible_reader::{
+    should_use_utf8_for_windows_1252, BibleScope, OntReader, OntShapeSnapshot, Utf8VerseProbe,
+};
 pub use detect::{detect_signature, ModuleSignature, SQLITE_MAGIC, TW_ENCRYPTED_MAGIC};
 pub use html::convert_html;
 pub use markup::{plain_text, tokenize_markup};

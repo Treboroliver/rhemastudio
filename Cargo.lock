@@ -3245,6 +3245,7 @@ dependencies = [
  "rhema-library",
  "rhema-refs",
  "rhema-twformat",
+ "rhema-versification",
  "rusqlite",
  "serde_json",
  "tempfile",
@@ -3351,6 +3352,16 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "rhema-versification"
+version = "0.1.0"
+dependencies = [
+ "rhema-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

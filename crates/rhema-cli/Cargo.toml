@@ -12,6 +12,7 @@ rhema-library = { path = "../rhema-library" }
 rhema-lexicon = { path = "../rhema-lexicon" }
 rhema-refs = { path = "../rhema-refs" }
 rhema-twformat = { path = "../rhema-twformat" }
+rhema-versification = { workspace = true }
 clap = { version = "4.5", features = ["derive"] }
 rusqlite = { version = "0.33", features = ["bundled"] }
 encoding_rs = "0.8"

@@ -34,6 +34,12 @@ enum Commands {
         command: LexCommands,
     },
 
+    /// Ferramentas de versificação (TVTMS)
+    Versification {
+        #[command(subcommand)]
+        command: VersificationCommands,
+    },
+
     /// Verifica amostras e mapeamentos lexicais sem alterar módulos
     LexmapCheck {
         /// Pasta que contém os dicionários a analisar
@@ -193,6 +199,19 @@ enum ImportCommands {
 }
 
 #[derive(Subcommand)]
+enum VersificationCommands {
+    /// Converte a pasta Versification (TVTMS) para tabela JSON compacta
+    Build {
+        /// Pasta contendo o arquivo TVTMS*.txt
+        #[arg(long)]
+        input: PathBuf,
+        /// Arquivo JSON de saída
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 enum LexCommands {
     /// Interpreta uma consulta lexical
     Parse { text: String },
@@ -274,6 +293,24 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::Versification { command } => match command {
+            VersificationCommands::Build { input, out } => {
+                let table = rhema_versification::convert_tvtms_dir(&input)?;
+                if let Some(parent) = out.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let json = serde_json::to_string(&table)?;
+                let bytes = json.len();
+                std::fs::write(&out, json)?;
+                println!(
+                    "sections={} bytes={} out={}",
+                    table.sections.len(),
+                    bytes,
+                    out.display()
+                );
+                Ok(())
+            }
+        },
         Commands::Lex { command } => match command {
             LexCommands::Parse { text } => {
                 println!(

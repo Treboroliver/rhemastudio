@@ -71,6 +71,14 @@ pub fn should_use_utf8_for_windows_1252(verse_bytes: &[u8]) -> bool {
     probe.qualifies()
 }
 
+/// Resumo rápido da estrutura de capítulos e títulos de um módulo `.ont/.ot/.nt`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OntShapeSnapshot {
+    pub chapters: Vec<Vec<u16>>,
+    pub text_before_v1: Vec<(u8, u16)>,
+    pub verse_word_counts: Vec<((u8, u16, u16), usize)>,
+}
+
 /// Escopo do texto bíblico contido no módulo
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BibleScope {
@@ -438,6 +446,104 @@ impl OntReader {
                 .collect()
         })
     }
+
+    /// Extrai rapidamente a contagem de versículos por capítulo e marcadores de título sem decodificar o texto inteiro.
+    pub fn shape_snapshot(&self) -> OntShapeSnapshot {
+        let mut chapters = Vec::with_capacity(66);
+        let mut text_before_v1 = Vec::new();
+        let mut verse_word_counts = Vec::new();
+        let word_probe_refs: &[(u8, u16, u16)] = &[
+            (1, 6, 1),
+            (1, 6, 2),
+            (2, 21, 16),
+            (2, 21, 17),
+            (66, 12, 17),
+            (66, 13, 1),
+        ];
+
+        for &book in &Book::ALL {
+            let in_scope = match self.scope {
+                BibleScope::Full => true,
+                BibleScope::OldTestament => book.testament() == Testament::Old,
+                BibleScope::NewTestament => book.testament() == Testament::New,
+                BibleScope::Degraded { .. } => true,
+            };
+            if !in_scope {
+                chapters.push(Vec::new());
+                continue;
+            }
+            let ch_count = book.chapter_count();
+            let mut book_chs = Vec::with_capacity(usize::from(ch_count));
+            for ch in 1..=ch_count {
+                let max_v = book.verses_in_chapter(ch).unwrap_or(0);
+                let mut non_empty = 0u16;
+                for v in 1..=max_v {
+                    let r = VerseRef::new(book, ch, v);
+                    if let Some(full_idx) = r.cumulative_index() {
+                        let idx = match self.scope {
+                            BibleScope::NewTestament => {
+                                full_idx.saturating_sub(OLD_TESTAMENT_VERSES)
+                            }
+                            _ => full_idx,
+                        };
+                        if let Some(&(start, end)) = self.verse_offsets.get(idx) {
+                            if start <= end && end <= self.mmap.len() {
+                                let slice = trim_ascii(&self.mmap[start..end]);
+                                if !slice.is_empty() {
+                                    non_empty = non_empty.saturating_add(1);
+                                    if book == Book::Psalms
+                                        && v == 1
+                                        && (slice.windows(3).any(|w| w == b"<TS" || w == b"<T>"))
+                                    {
+                                        text_before_v1.push((book.number(), ch));
+                                    }
+                                    let key = (book.number(), ch, v);
+                                    if word_probe_refs.contains(&key) {
+                                        verse_word_counts.push((key, count_words_bytes(slice)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                book_chs.push(non_empty);
+            }
+            chapters.push(book_chs);
+        }
+
+        OntShapeSnapshot {
+            chapters,
+            text_before_v1,
+            verse_word_counts,
+        }
+    }
+}
+
+fn count_words_bytes(bytes: &[u8]) -> usize {
+    let mut in_tag = false;
+    let mut in_word = false;
+    let mut count = 0usize;
+    for &b in bytes {
+        if b == b'<' {
+            in_tag = true;
+            in_word = false;
+            continue;
+        }
+        if b == b'>' {
+            in_tag = false;
+            continue;
+        }
+        if in_tag {
+            continue;
+        }
+        if b.is_ascii_whitespace() {
+            in_word = false;
+        } else if !in_word {
+            in_word = true;
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Identifica se uma linha em bytes corresponde ao início ou continuação de propriedade `chave=valor`
