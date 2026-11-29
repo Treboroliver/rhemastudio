@@ -195,6 +195,19 @@ pub struct LexSearchHitDto {
     pub score: f32,
     pub provenance: Option<String>,
     pub dice: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cites_verse: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_sense: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct LexContextOptionsDto {
+    pub strong: String,
+    pub is_nt: bool,
+    pub is_ot: bool,
+    pub louw_nida: Vec<LexSearchHitDto>,
+    pub ditat: Vec<LexSearchHitDto>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -663,6 +676,8 @@ fn map_search_results(query: &str, catalog: &[ModuleInfo], results: SearchResult
                         score: h.score,
                         provenance: h.provenance,
                         dice,
+                        cites_verse: None,
+                        short_sense: None,
                     }
                 })
                 .collect();
@@ -1120,6 +1135,150 @@ pub fn morph_decode(
     decoder
         .decode(code, lang)
         .map_err(|e| ApiError::new("invalid_argument", e.to_string()))
+}
+
+fn entry_cites_verse(nodes: &[crate::reader::UiNode], book: u8, chapter: u16, verse: u16) -> bool {
+    for node in nodes {
+        match node {
+            crate::reader::UiNode::VerseLink {
+                book: b,
+                chapter: c,
+                verse: v,
+                children,
+            } => {
+                if *b == book && *c == chapter && *v == verse {
+                    return true;
+                }
+                if entry_cites_verse(children, book, chapter, verse) {
+                    return true;
+                }
+            }
+            crate::reader::UiNode::Italic { children }
+            | crate::reader::UiNode::Bold { children }
+            | crate::reader::UiNode::Underline { children }
+            | crate::reader::UiNode::Strikethrough { children }
+            | crate::reader::UiNode::Caps { children }
+            | crate::reader::UiNode::Superscript { children }
+            | crate::reader::UiNode::Subscript { children }
+            | crate::reader::UiNode::WordsOfJesus { children }
+            | crate::reader::UiNode::OtQuote { children }
+            | crate::reader::UiNode::Heading { children, .. }
+            | crate::reader::UiNode::Note { children }
+            | crate::reader::UiNode::Link { children, .. }
+            | crate::reader::UiNode::EntryLink { children, .. }
+            | crate::reader::UiNode::Strong { children, .. } => {
+                if entry_cites_verse(children, book, chapter, verse) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn short_sense_from_nodes(nodes: &[crate::reader::UiNode]) -> Option<String> {
+    let plain = plain_from_ui_nodes(nodes);
+    let collapsed: String = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    let truncated = crate::doc_nodes::truncate_word_boundary(&collapsed, 110);
+    Some(truncated)
+}
+
+pub fn context_options(
+    state: &LexState,
+    cache: &StudyCache,
+    catalog: &[ModuleInfo],
+    strong_id: &str,
+    book: Option<u8>,
+    chapter: Option<u16>,
+    verse: Option<u16>,
+) -> Result<LexContextOptionsDto, ApiError> {
+    let strong = validate_strong_number(strong_id)
+        .map_err(|e| ApiError::new("invalid_argument", e.to_string()))?;
+    let is_nt = strong.starts_with('G');
+    let is_ot = strong.starts_with('H');
+
+    let mut louw_nida = Vec::new();
+    let mut ditat = Vec::new();
+
+    if state.links_path().exists()
+        && let Ok(links) = rhema_lexicon::links_for_strong(state.links_path(), &strong)
+    {
+        for link in links {
+            let Some(module) = catalog.iter().find(|m| {
+                m.kind == ModuleKind::Dictionary
+                    && m.state == ModuleState::Ready
+                    && (m.id == link.target_module
+                        || m.path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|name| name == link.target_module))
+            }) else {
+                continue;
+            };
+            match link.kind {
+                rhema_lexicon::LinkKind::LouwNida if is_nt => {
+                    let loaded = study::lookup_entry(cache, module, &link.key, None).ok();
+                    let cites = match (loaded.as_ref(), book, chapter, verse) {
+                        (Some(dto), Some(b), Some(c), Some(v)) => {
+                            Some(entry_cites_verse(&dto.nodes, b, c, v))
+                        }
+                        _ => None,
+                    };
+                    let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                    louw_nida.push(LexSearchHitDto {
+                        module_id: module.id.clone(),
+                        module_title: module.title.clone(),
+                        kind: "louw_nida".to_string(),
+                        key: link.key,
+                        topic_id: None,
+                        field: "key".to_string(),
+                        score: if cites == Some(true) { 200.0 } else { 100.0 },
+                        provenance: Some(link.provenance),
+                        dice: None,
+                        cites_verse: cites,
+                        short_sense: sense,
+                    });
+                }
+                rhema_lexicon::LinkKind::Ditat if is_ot => {
+                    let loaded = study::lookup_entry(cache, module, &link.key, None).ok();
+                    let sense = loaded.as_ref().and_then(|dto| short_sense_from_nodes(&dto.nodes));
+                    ditat.push(LexSearchHitDto {
+                        module_id: module.id.clone(),
+                        module_title: module.title.clone(),
+                        kind: "ditat".to_string(),
+                        key: link.key,
+                        topic_id: None,
+                        field: "refs".to_string(),
+                        score: 100.0,
+                        provenance: Some(link.provenance),
+                        dice: None,
+                        cites_verse: None,
+                        short_sense: sense,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    louw_nida.sort_by(|a, b| {
+        b.cites_verse
+            .unwrap_or(false)
+            .cmp(&a.cites_verse.unwrap_or(false))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+
+    Ok(LexContextOptionsDto {
+        strong,
+        is_nt,
+        is_ot,
+        louw_nida,
+        ditat,
+    })
 }
 
 #[cfg(test)]

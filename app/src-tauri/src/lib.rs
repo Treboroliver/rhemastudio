@@ -759,6 +759,24 @@ async fn strong_translations(
 }
 
 #[tauri::command]
+async fn lex_context_options(
+    strong_id: String,
+    book: Option<u8>,
+    chapter: Option<u16>,
+    verse: Option<u16>,
+    state: State<'_, AppState>,
+) -> Result<lex::LexContextOptionsDto, ApiError> {
+    let (catalog, _) = study_snapshot(&state)?;
+    let lex_state = Arc::clone(&state.lex);
+    let cache = Arc::clone(&state.study);
+    tauri::async_runtime::spawn_blocking(move || {
+        lex::context_options(&lex_state, &cache, &catalog, &strong_id, book, chapter, verse)
+    })
+    .await
+    .map_err(|error| ApiError::internal(error.to_string()))?
+}
+
+#[tauri::command]
 async fn morph_decode(
     code: String,
     lang: Option<String>,
@@ -1032,6 +1050,7 @@ pub fn run() {
             lex_search,
             lex_entry,
             lex_related,
+            lex_context_options,
             strong_occurrences,
             strong_translations,
             morph_decode,

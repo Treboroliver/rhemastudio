@@ -6,7 +6,7 @@
   import type { SermonBridge } from './sermonSession'
   import type { ModuleInfo } from './modules'
   import type { NodeActions } from './reader'
-  import type { LexEntryRequest, StrongRequest, StudyTab } from './study'
+  import type { LexEntryRequest, LexSearchRequest, StrongRequest, StudyTab } from './study'
   import type { ContextTargetInfo } from './contextMenu'
 
   interface Props {
@@ -18,7 +18,7 @@
     tab: StudyTab
     strongRequest: StrongRequest | null
     lexEntryRequest?: LexEntryRequest | null
-    lexSearchRequest?: { query: string; seq: number } | null
+    lexSearchRequest?: LexSearchRequest | null
     selection: { book: number; chapter: number; verse: number } | null
     commentaries: ModuleInfo[]
     activeCommentaryIds: string[]
@@ -140,7 +140,7 @@
     tabindex="-1"
     hidden={tab !== 'lexicon'}
   >
-    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} searchRequest={lexSearchRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} />
+    <LexiconTab {t} {books} request={strongRequest} entryRequest={lexEntryRequest} searchRequest={lexSearchRequest} active={open && tab === 'lexicon'} {onVerse} {onManageFolders} onInsert={onInsertLexicon} onContextMenu={onCommentaryContextMenu} />
   </div>
   <div
     class="study-body"

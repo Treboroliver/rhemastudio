@@ -20,6 +20,7 @@
     type LiveRefAttrs
   } from './documentSchema'
   import type { DetectedRefDto } from './documents'
+  import { extractContextTarget, isContextMenuShortcut, type ContextTargetInfo } from './contextMenu'
 
   export type SaveState = 'saved' | 'saving' | 'error'
 
@@ -37,6 +38,7 @@
     onRetrySave?: () => void
     onSaveMedia?: (file: File) => Promise<string | null>
     onSlashTrigger?: () => void
+    onContextMenu?: (info: ContextTargetInfo) => void
   }
 
   let {
@@ -52,7 +54,8 @@
     onChange,
     onRetrySave,
     onSaveMedia,
-    onSlashTrigger
+    onSlashTrigger,
+    onContextMenu
   }: Props = $props()
 
   let host = $state<HTMLDivElement | null>(null)
@@ -326,7 +329,21 @@
   {/if}
   <div class="doc-sheet-scroll">
     <div class="doc-sheet">
-      <div bind:this={host} class="doc-editor-host"></div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        bind:this={host}
+        class="doc-editor-host"
+        oncontextmenu={(event) => {
+          if (!onContextMenu) return
+          event.preventDefault()
+          onContextMenu(extractContextTarget(event, 'editor'))
+        }}
+        onkeydown={(event) => {
+          if (!onContextMenu || !isContextMenuShortcut(event)) return
+          event.preventDefault()
+          onContextMenu(extractContextTarget(event, 'editor'))
+        }}
+      ></div>
     </div>
   </div>
   <footer class="doc-statusbar">

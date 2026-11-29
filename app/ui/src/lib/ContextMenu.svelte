@@ -123,6 +123,7 @@
         role="menuitem"
         class="rhema-ctx-item"
         class:active={idx === activeIndex}
+        title={item.title}
         aria-haspopup={item.submenu?.length ? 'menu' : undefined}
         aria-expanded={item.submenu?.length ? openSubmenuId === item.id : undefined}
         disabled={item.disabled}
@@ -142,6 +143,7 @@
               role="menuitem"
               class="rhema-ctx-item"
               class:active={sIdx === subIndex}
+              title={sub.title}
               disabled={sub.disabled}
               onclick={() => activate(sub)}
             >

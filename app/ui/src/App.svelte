@@ -37,7 +37,7 @@
     type AppSettings,
     type ModuleInfo
   } from './lib/modules'
-  import { lexSearch, type LexEntryRequest, type LexSearchHitDto, type StrongRequest, type StudyTab } from './lib/study'
+  import { lexContextOptions, lexSearch, lookupStrong, type LexEntryRequest, type LexSearchHitDto, type LexSearchRequest, type StrongRequest, type StudyTab } from './lib/study'
   import {
     addBibleColumn,
     applyOriginalFonts,
@@ -110,7 +110,7 @@
   let strongRequest = $state<StrongRequest | null>(null)
   let lexEntryRequest = $state<LexEntryRequest | null>(null)
   let lexEntrySequence = 0
-  let lexSearchRequest = $state<{ query: string; seq: number } | null>(null)
+  let lexSearchRequest = $state<LexSearchRequest | null>(null)
   let lexSearchSequence = 0
   let contextMenu = $state<{ x: number; y: number; items: ContextMenuItem[] } | null>(null)
   let studyPanel = $state<ReturnType<typeof StudyPanel> | null>(null)
@@ -705,12 +705,12 @@
     }
   }
 
-  function searchLexiconTerm(query: string) {
+  function searchLexiconTerm(query: string, opts: Partial<Omit<LexSearchRequest, 'query' | 'seq'>> = {}) {
     const trimmed = query.trim()
-    if (!trimmed) return
+    if (!trimmed && !opts.mode) return
     setStudyOpen(true)
     studyTab = 'lexicon'
-    lexSearchRequest = { query: trimmed, seq: ++lexSearchSequence }
+    lexSearchRequest = { query: trimmed, seq: ++lexSearchSequence, ...opts }
   }
 
   async function copyToClipboard(text: string, okKey: string) {
@@ -776,53 +776,162 @@
       })
     }
 
-    if (info.strongIds.length > 0) {
-      const primaryStrong = info.strongIds[0]
-      const searchSub: ContextMenuItem[] = [
-        {
+    const wordCandidate = info.wordText || info.selectedText
+    const primaryStrong = info.strongIds[0] ?? null
+    const isNt = primaryStrong ? primaryStrong.toUpperCase().startsWith('G') : (passage ? passage.book >= 40 : false)
+    const isOt = primaryStrong ? primaryStrong.toUpperCase().startsWith('H') : (passage ? passage.book <= 39 : false)
+
+    if (primaryStrong || wordCandidate || info.morph) {
+      const searchSub: ContextMenuItem[] = []
+
+      if (info.isOriginalScript && wordCandidate) {
+        searchSub.push({
+          id: 'search-original',
+          label: t('ctxSearchOriginal'),
+          action: () => searchLexiconTerm(wordCandidate)
+        })
+      } else if (primaryStrong) {
+        searchSub.push({
           id: 'search-original',
           label: t('ctxSearchOriginal'),
           action: () => {
-            if (info.isOriginalScript && info.wordText) {
-              searchLexiconTerm(info.wordText)
-            } else {
-              void (async () => {
-                try {
-                  const entry = await lookupStrong(primaryStrong)
-                  searchLexiconTerm(entry.original_word || primaryStrong)
-                } catch {
-                  searchLexiconTerm(primaryStrong)
-                }
-              })()
-            }
+            void (async () => {
+              try {
+                const entry = await lookupStrong(primaryStrong)
+                searchLexiconTerm(entry.original_word || primaryStrong)
+              } catch {
+                searchLexiconTerm(primaryStrong)
+              }
+            })()
           }
-        },
-        {
+        })
+      }
+
+      if (primaryStrong) {
+        searchSub.push({
           id: 'search-strong',
           label: `${t('ctxSearchStrong')} (${primaryStrong})`,
           action: () => searchLexiconTerm(primaryStrong)
-        }
-      ]
-      if (!info.isOriginalScript && info.wordText) {
-        searchSub.push({
-          id: 'search-portuguese',
-          label: `${t('ctxSearchPortuguese')} (“${info.wordText}”)`,
-          action: () => searchLexiconTerm(info.wordText)
         })
       }
+
+      if (!info.isOriginalScript && wordCandidate) {
+        searchSub.push({
+          id: 'search-portuguese',
+          label: `${t('ctxSearchPortuguese')} (“${wordCandidate}”)`,
+          action: () => searchLexiconTerm(wordCandidate)
+        })
+      }
+
       if (info.morph) {
         const morphVal = info.morph
         searchSub.push({
           id: 'search-morph',
           label: `${t('ctxSearchMorph')} (${morphVal})`,
-          action: () => searchLexiconTerm(morphVal)
+          action: () => searchLexiconTerm(morphVal, { mode: 'morph', morphCode: morphVal })
         })
       }
-      items.push({
-        id: 'search-by',
-        label: t('ctxSearchBy'),
-        submenu: searchSub
-      })
+
+      if (primaryStrong && isNt) {
+        searchSub.push({
+          id: 'search-louw-nida',
+          label: t('ctxSearchLouwNida'),
+          disabled: true,
+          title: t('lexSearching')
+        })
+      }
+
+      if (primaryStrong && isOt) {
+        searchSub.push({
+          id: 'search-ditat',
+          label: t('ctxSearchDitat'),
+          disabled: true,
+          title: t('lexSearching')
+        })
+      }
+
+      if (searchSub.length > 0) {
+        items.push({
+          id: 'search-by',
+          label: t('ctxSearchBy'),
+          submenu: searchSub
+        })
+      }
+
+      if (primaryStrong && (isNt || isOt)) {
+        const ctxVerse =
+          passage && targetVerse !== null
+            ? { book: passage.book, chapter: passage.chapter, verse: targetVerse }
+            : null
+        void lexContextOptions(
+          primaryStrong,
+          ctxVerse?.book ?? null,
+          ctxVerse?.chapter ?? null,
+          ctxVerse?.verse ?? null
+        )
+          .then((opts) => {
+            if (!contextMenu) return
+            const updated = contextMenu.items.map((it) => {
+              if (it.id !== 'search-by' || !it.submenu) return it
+              return {
+                ...it,
+                submenu: it.submenu.map((sub) => {
+                  if (sub.id === 'search-louw-nida') {
+                    return opts.louw_nida.length > 0
+                      ? {
+                          ...sub,
+                          disabled: false,
+                          title: undefined,
+                          label: `${t('ctxSearchLouwNida')} (${opts.louw_nida.length})`,
+                          action: () =>
+                            searchLexiconTerm(primaryStrong, {
+                              mode: 'louw_nida',
+                              strongId: primaryStrong,
+                              contextVerse: ctxVerse,
+                              preloadedHits: opts.louw_nida
+                            })
+                        }
+                      : { ...sub, disabled: true, title: t('ctxNoResultsHint') }
+                  }
+                  if (sub.id === 'search-ditat') {
+                    return opts.ditat.length > 0
+                      ? {
+                          ...sub,
+                          disabled: false,
+                          title: undefined,
+                          label: `${t('ctxSearchDitat')} (${opts.ditat.length})`,
+                          action: () =>
+                            searchLexiconTerm(primaryStrong, {
+                              mode: 'ditat',
+                              strongId: primaryStrong,
+                              contextVerse: ctxVerse,
+                              preloadedHits: opts.ditat
+                            })
+                        }
+                      : { ...sub, disabled: true, title: t('ctxNoResultsHint') }
+                  }
+                  return sub
+                })
+              }
+            })
+            contextMenu = { ...contextMenu, items: updated }
+          })
+          .catch(() => {
+            if (!contextMenu) return
+            const updated = contextMenu.items.map((it) => {
+              if (it.id !== 'search-by' || !it.submenu) return it
+              return {
+                ...it,
+                submenu: it.submenu.map((sub) =>
+                  sub.id === 'search-louw-nida' || sub.id === 'search-ditat'
+                    ? { ...sub, disabled: true, title: t('ctxNoResultsHint') }
+                    : sub
+                )
+              }
+            })
+            contextMenu = { ...contextMenu, items: updated }
+          })
+      }
     }
 
     if (items.length > 0) {
@@ -1118,6 +1227,7 @@
             void saveSettings({ auto_detect_references: !(settings.auto_detect_references ?? true) })
           }
           onToggleBible={() => (docBibleOpen = !docBibleOpen)}
+          onContextMenu={openContextMenu}
         />
       {/if}
       <StudyPanel

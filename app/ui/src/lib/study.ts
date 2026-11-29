@@ -80,6 +80,26 @@ export interface LexSearchHitDto {
   score: number
   provenance: string | null
   dice: number | null
+  cites_verse?: boolean | null
+  short_sense?: string | null
+}
+
+export interface LexContextOptionsDto {
+  strong: string
+  is_nt: boolean
+  is_ot: boolean
+  louw_nida: LexSearchHitDto[]
+  ditat: LexSearchHitDto[]
+}
+
+export interface LexSearchRequest {
+  query: string
+  seq: number
+  mode?: 'search' | 'morph' | 'louw_nida' | 'ditat'
+  morphCode?: string
+  strongId?: string
+  contextVerse?: { book: number; chapter: number; verse: number } | null
+  preloadedHits?: LexSearchHitDto[]
 }
 
 export interface LexSearchGroupDto {
@@ -281,6 +301,19 @@ export const lexRelated = (params: {
 
 export const lexSearch = (query: string, limit?: number) =>
   invoke<LexSearchDto>('lex_search', { query, limit })
+
+export const lexContextOptions = (
+  strongId: string,
+  book?: number | null,
+  chapter?: number | null,
+  verse?: number | null
+) =>
+  invoke<LexContextOptionsDto>('lex_context_options', {
+    strongId,
+    book: book ?? null,
+    chapter: chapter ?? null,
+    verse: verse ?? null
+  })
 
 export const lexIndexStatus = () =>
   invoke<LexIndexStatusDto>('lex_index_status')

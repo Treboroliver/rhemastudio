@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import RichContent from "./RichContent.svelte";
+  import { extractContextTarget, isContextMenuShortcut, type ContextTargetInfo } from "./contextMenu";
   import { asApiError } from "./reader";
   import {
     formatLexField,
+    lexContextOptions,
     lexEntry,
     lexIndexBuild,
     lexIndexStatus,
@@ -14,6 +16,7 @@
     morphDecode,
     strongOccurrences,
     strongTranslations,
+    type LexContextOptionsDto,
     type LexEntryRequest,
     type LexIndexStatusDto,
     type LexProgressEvent,
@@ -21,6 +24,7 @@
     type LexRelatedItemDto,
     type LexSearchDto,
     type LexSearchHitDto,
+    type LexSearchRequest,
     type LexiconEntryDto,
     type MorphDecodeDto,
     type StrongOccurrencesDto,
@@ -33,7 +37,7 @@
     books?: { number: number; abbreviation: string; name?: string }[];
     request: StrongRequest | null;
     entryRequest?: LexEntryRequest | null;
-    searchRequest?: { query: string; seq: number } | null;
+    searchRequest?: LexSearchRequest | null;
     active?: boolean;
     onVerse: (target: {
       book: number;
@@ -43,7 +47,14 @@
     }) => void;
     onManageFolders: () => void;
     onInsert?: (key: string) => void;
+    onContextMenu?: (info: ContextTargetInfo) => void;
     searchFn?: (query: string, limit?: number) => Promise<LexSearchDto>;
+    contextOptionsFn?: (
+      strongId: string,
+      book?: number | null,
+      chapter?: number | null,
+      verse?: number | null,
+    ) => Promise<LexContextOptionsDto>;
     statusFn?: () => Promise<LexIndexStatusDto>;
     buildFn?: () => Promise<LexIndexStatusDto>;
     loadEntryFn?: (
@@ -94,7 +105,9 @@
     onVerse,
     onManageFolders,
     onInsert,
+    onContextMenu,
     searchFn = lexSearch,
+    contextOptionsFn = lexContextOptions,
     statusFn = lexIndexStatus,
     buildFn = lexIndexBuild,
     loadEntryFn = lexEntry,
@@ -120,16 +133,100 @@
   let searchResult = $state<LexSearchDto | null>(null);
   let searchErrorCode = $state<string | null>(null);
   let searchOpen = $state(false);
+  let searching = $state(false);
+  let searchListEl = $state<HTMLDivElement | null>(null);
+  let standaloneMorph = $state<MorphDecodeDto | null>(null);
+  let morphCardEl = $state<HTMLElement | null>(null);
   let lastSearchReqSeq = 0;
+
+  async function focusFirstSearchHit() {
+    await tick();
+    const firstBtn = searchListEl?.querySelector<HTMLButtonElement>(".lex-hit");
+    firstBtn?.focus();
+  }
 
   $effect(() => {
     const req = searchRequest;
     if (!req || req.seq === lastSearchReqSeq) return;
     lastSearchReqSeq = req.seq;
+    untrack(() => void handleExternalSearch(req));
+  });
+
+  async function handleExternalSearch(req: LexSearchRequest) {
+    if (req.mode === "morph" && req.morphCode) {
+      searchOpen = false;
+      try {
+        const res = await morphDecodeFn(req.morphCode, null);
+        standaloneMorph = res;
+        await tick();
+        morphCardEl?.focus();
+      } catch {
+        standaloneMorph = {
+          code: req.morphCode,
+          found: false,
+          explanation: req.morphCode,
+          module_id: null,
+          module_title: null,
+        };
+      }
+      return;
+    }
+
+    standaloneMorph = null;
+    if (req.mode === "louw_nida" || req.mode === "ditat") {
+      searchQuery = req.query;
+      searchOpen = true;
+      searching = true;
+      searchErrorCode = null;
+      try {
+        let hits = req.preloadedHits;
+        if (!hits && req.strongId) {
+          const opts = await contextOptionsFn(
+            req.strongId,
+            req.contextVerse?.book ?? null,
+            req.contextVerse?.chapter ?? null,
+            req.contextVerse?.verse ?? null,
+          );
+          hits = req.mode === "louw_nida" ? opts.louw_nida : opts.ditat;
+        }
+        const list = hits ?? [];
+        searchResult = {
+          query: req.query,
+          total: list.length,
+          shown: list.length,
+          interpretations: [],
+          groups: list.length
+            ? [
+                {
+                  label:
+                    req.mode === "louw_nida"
+                      ? t("ctxSearchLouwNida")
+                      : t("ctxSearchDitat"),
+                  module_id: list[0].module_id,
+                  kind: req.mode,
+                  is_suggestions: false,
+                  is_linked: true,
+                  hits: list,
+                },
+              ]
+            : [],
+          notes: [],
+        };
+        activeHit = 0;
+        searching = false;
+        await focusFirstSearchHit();
+      } catch (cause) {
+        searching = false;
+        searchResult = null;
+        searchErrorCode = asApiError(cause).code;
+      }
+      return;
+    }
+
     searchQuery = req.query;
     searchOpen = true;
-    untrack(() => void runSearch(req.query));
-  });
+    await runSearch(req.query, true);
+  }
   let activeHit = $state(0);
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let searchSeq = 0;
@@ -443,15 +540,17 @@
     }
   }
 
-  async function runSearch(q: string) {
+  async function runSearch(q: string, focusFirst = false) {
     const id = ++searchSeq;
     const trimmed = q.trim();
     if (!trimmed) {
       searchResult = null;
       searchErrorCode = null;
       searchOpen = false;
+      searching = false;
       return;
     }
+    searching = true;
     try {
       const res = await searchFn(trimmed, 30);
       if (id !== searchSeq) return;
@@ -459,8 +558,13 @@
       searchErrorCode = null;
       searchOpen = true;
       activeHit = 0;
+      searching = false;
+      if (focusFirst && flatHits.length > 0) {
+        await focusFirstSearchHit();
+      }
     } catch (cause) {
       if (id !== searchSeq) return;
+      searching = false;
       searchResult = null;
       searchErrorCode = asApiError(cause).code;
       searchOpen = true;
@@ -663,12 +767,15 @@
       />
       {#if searchOpen}
         <div
+          bind:this={searchListEl}
           class="lex-search-results"
           id={listId}
           role="listbox"
           aria-label={t("lexSearchLabel")}
         >
-          {#if searchErrorCode === "lex_index_building"}
+          {#if searching}
+            <p class="panel-empty" role="status">{t("lexSearching")}</p>
+          {:else if searchErrorCode === "lex_index_building"}
             <p class="panel-empty" role="status">{t("lexSearchBuilding")}</p>
           {:else if searchErrorCode === "lex_rebuild_required"}
             <p class="panel-empty" role="status">
@@ -759,11 +866,16 @@
                       class:active={idx === activeHit}
                       onclick={() => openHit(hit)}
                     >
-                      <span class="lex-hit-key">{hit.key}</span>
+                      <span class="lex-hit-key">
+                        {hit.key}
+                        {#if hit.cites_verse}
+                          <span class="lex-cites-badge">{t("ctxCitesVerse")}</span>
+                        {/if}
+                      </span>
                       <span class="lex-hit-meta">
-                        {formatLexField(t, hit.field)}{hit.provenance
-                          ? ` · ${hit.provenance}`
-                          : ""}
+                        {hit.short_sense
+                          ? hit.short_sense
+                          : `${formatLexField(t, hit.field)}${hit.provenance ? ` · ${hit.provenance}` : ""}`}
                       </span>
                     </button>
                   {/each}
@@ -775,6 +887,21 @@
       {/if}
     </div>
   </div>
+
+  {#if standaloneMorph}
+    <div
+      bind:this={morphCardEl}
+      class="morph-card"
+      tabindex="-1"
+      aria-label={t("morphCardLabel")}
+    >
+      <span class="morph-code">{standaloneMorph.code}</span>
+      <span class="morph-text">{standaloneMorph.explanation}</span>
+      {#if standaloneMorph.module_title}
+        <span class="morph-source">{standaloneMorph.module_title}</span>
+      {/if}
+    </div>
+  {/if}
 
   {#if !current}
     <p class="panel-empty" role="status">{t("lexiconHint")}</p>
@@ -879,9 +1006,20 @@
           {/if}
         </div>
       {/if}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <article
         class="lexicon-entry"
         aria-label={t("lexiconEntryLabel", { key: entry.key })}
+        oncontextmenu={(event) => {
+          if (!onContextMenu) return;
+          event.preventDefault();
+          onContextMenu(extractContextTarget(event, "lexicon"));
+        }}
+        onkeydown={(event) => {
+          if (!onContextMenu || !isContextMenuShortcut(event)) return;
+          event.preventDefault();
+          onContextMenu(extractContextTarget(event, "lexicon"));
+        }}
       >
         <header>
           <h3>{entry.title}</h3>

@@ -391,5 +391,10 @@
   "ctxSearchOriginal": "Texto grego ou hebraico",
   "ctxSearchStrong": "Número Strong",
   "ctxSearchPortuguese": "Palavra em português",
-  "ctxSearchMorph": "Dados morfológicos"
+  "ctxSearchMorph": "Morfologia",
+  "ctxSearchLouwNida": "Número Louw-Nida",
+  "ctxSearchDitat": "Número DITAT/TWOT",
+  "ctxNoResultsHint": "Sem resultado",
+  "ctxCitesVerse": "cita este versículo",
+  "lexSearching": "Buscando no léxico…"
 }

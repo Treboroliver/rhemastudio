@@ -28,6 +28,7 @@
   import type { ResolveDto } from './reader'
   import type { LexSearchDto } from './study'
   import type { BibleQuoteAttrs, LexiconCardAttrs, LiveRefAttrs } from './documentSchema'
+  import type { ContextTargetInfo } from './contextMenu'
 
   interface Props {
     t: (key: string, values?: Record<string, string | number>) => string
@@ -41,6 +42,7 @@
     autoDetectRefs?: boolean
     onToggleAutoDetectRefs?: () => void
     onToggleBible: () => void
+    onContextMenu?: (info: ContextTargetInfo) => void
   }
 
   let {
@@ -54,7 +56,8 @@
     onOpenLexiconEntry,
     autoDetectRefs = true,
     onToggleAutoDetectRefs,
-    onToggleBible
+    onToggleBible,
+    onContextMenu
   }: Props = $props()
 
   let slashOpen = $state(false)
@@ -551,6 +554,7 @@
           content={activeContent}
           {t}
           {saveState}
+          {onContextMenu}
           nodeCallbacks={{
             listVerseBibles: verseBibles,
             fetchVerseText: verseText,

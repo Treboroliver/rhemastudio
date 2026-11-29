@@ -1,6 +1,7 @@
 export interface ContextMenuItem {
   id: string
   label: string
+  title?: string
   action?: () => void
   submenu?: ContextMenuItem[]
   disabled?: boolean
@@ -9,7 +10,7 @@ export interface ContextMenuItem {
 export interface ContextTargetInfo {
   x: number
   y: number
-  source: 'bible' | 'commentary'
+  source: 'bible' | 'commentary' | 'lexicon' | 'editor'
   selectedText: string
   verseNumber: number | null
   bibleId: string | null
@@ -25,9 +26,41 @@ export function hasOriginalScript(text: string): boolean {
   return GREEK_OR_HEBREW_RE.test(text)
 }
 
+function wordAtPoint(x: number, y: number): string {
+  if (typeof document === 'undefined') return ''
+  let node: Node | null = null
+  let offset = 0
+  const docAny = document as unknown as {
+    caretPositionFromPoint?: (px: number, py: number) => { offsetNode: Node; offset: number } | null
+    caretRangeFromPoint?: (px: number, py: number) => Range | null
+  }
+  if (typeof docAny.caretPositionFromPoint === 'function') {
+    const pos = docAny.caretPositionFromPoint(x, y)
+    if (pos) {
+      node = pos.offsetNode
+      offset = pos.offset
+    }
+  } else if (typeof docAny.caretRangeFromPoint === 'function') {
+    const range = docAny.caretRangeFromPoint(x, y)
+    if (range) {
+      node = range.startContainer
+      offset = range.startOffset
+    }
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE) return ''
+  const text = node.textContent ?? ''
+  if (!text) return ''
+  const isWordChar = (ch: string) => /[\p{L}\p{N}_'-]/u.test(ch)
+  let start = Math.min(offset, text.length)
+  let end = start
+  while (start > 0 && isWordChar(text[start - 1])) start -= 1
+  while (end < text.length && isWordChar(text[end])) end += 1
+  return text.slice(start, end).trim()
+}
+
 export function extractContextTarget(
   event: MouseEvent | KeyboardEvent,
-  source: 'bible' | 'commentary'
+  source: 'bible' | 'commentary' | 'lexicon' | 'editor'
 ): ContextTargetInfo {
   const el = event.target instanceof HTMLElement ? event.target : null
   let x = 120
@@ -56,7 +89,16 @@ export function extractContextTarget(
     .map((s) => s.trim())
     .filter(Boolean)
   const morph = strongEl?.dataset.morph?.trim() || null
-  const wordText = (strongEl?.textContent ?? '').trim()
+  let wordText = (strongEl?.textContent ?? '').trim()
+  if (!wordText && selectedText && !/\s/.test(selectedText)) {
+    wordText = selectedText
+  }
+  if (!wordText && typeof MouseEvent !== 'undefined' && event instanceof MouseEvent) {
+    wordText = wordAtPoint(event.clientX, event.clientY)
+  }
+  if (!wordText && selectedText) {
+    wordText = selectedText
+  }
 
   return {
     x,
@@ -68,7 +110,7 @@ export function extractContextTarget(
     strongIds,
     morph,
     wordText,
-    isOriginalScript: hasOriginalScript(wordText)
+    isOriginalScript: hasOriginalScript(wordText || selectedText)
   }
 }
 
