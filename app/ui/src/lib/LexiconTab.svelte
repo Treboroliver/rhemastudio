@@ -477,17 +477,56 @@
               )
             : undefined;
           if (preferred) {
-            const switched = await loadEntryFn(
-              preferred.module_id,
-              preferred.key,
-              preferred.topic_id,
-            );
-            if (id !== sequence) return;
-            entry = switched;
-          } else {
-            entry = res.primary;
+            try {
+              const switched = await loadEntryFn(
+                preferred.module_id,
+                preferred.key,
+                preferred.topic_id,
+              );
+              if (id !== sequence) return;
+              entry = switched;
+              return;
+            } catch (prefCause) {
+              if (id !== sequence) return;
+              const prefCode = asApiError(prefCause).code;
+              relatedItems = relatedItems.map((r) =>
+                r.module_id === preferred.module_id &&
+                r.key === preferred.key &&
+                r.topic_id === preferred.topic_id
+                  ? { ...r, error: prefCode }
+                  : r,
+              );
+              preferredModuleId = null;
+            }
           }
+          entry = res.primary;
           return;
+        }
+        if (res?.related?.length) {
+          relatedItems = res.related;
+          for (const candidate of res.related) {
+            if (candidate.error) continue;
+            try {
+              const foundRel = await loadEntryFn(
+                candidate.module_id,
+                candidate.key,
+                candidate.topic_id,
+              );
+              if (id !== sequence) return;
+              entry = foundRel;
+              return;
+            } catch (relCause) {
+              if (id !== sequence) return;
+              const relCode = asApiError(relCause).code;
+              relatedItems = relatedItems.map((r) =>
+                r.module_id === candidate.module_id &&
+                r.key === candidate.key &&
+                r.topic_id === candidate.topic_id
+                  ? { ...r, error: relCode }
+                  : r,
+              );
+            }
+          }
         }
       }
       const found = moduleId
@@ -508,6 +547,7 @@
     if (!item) {
       if (primaryEntry) {
         preferredModuleId = primaryEntry.module_id;
+        errorCode = null;
         entry = primaryEntry;
       }
       return;
@@ -523,7 +563,19 @@
       entry = found;
     } catch (cause) {
       if (id !== sequence) return;
-      errorCode = asApiError(cause).code;
+      const code = asApiError(cause).code;
+      relatedItems = relatedItems.map((r) =>
+        r.module_id === item.module_id &&
+        r.key === item.key &&
+        r.topic_id === item.topic_id
+          ? { ...r, error: code }
+          : r,
+      );
+      if (preferredModuleId === item.module_id) {
+        preferredModuleId = null;
+      }
+      entry = null;
+      errorCode = code;
     } finally {
       if (id === sequence) loading = false;
     }
@@ -1002,176 +1054,176 @@
       <p class="panel-note">{t("lexiconChooseNote")}</p>
     {/if}
 
-    {#if loading}
-      <p class="panel-empty" role="status">{t("lexiconLoading")}</p>
-    {:else if entry}
-      {#if relatedItems.length > 0}
-        <div class="lex-related-bar">
-          <button
-            type="button"
-            class="quiet compact-control lex-related-toggle"
-            aria-expanded={relatedOpen}
-            aria-haspopup="listbox"
+    {#if !loading && relatedItems.length > 0}
+      <div class="lex-related-bar">
+        <button
+          type="button"
+          class="quiet compact-control lex-related-toggle"
+          aria-expanded={relatedOpen}
+          aria-haspopup="listbox"
+          aria-label={t("lexOtherDictionariesLabel")}
+          onclick={() => {
+            relatedOpen = !relatedOpen;
+            relatedActive = 0;
+          }}
+          onkeydown={onRelatedKeydown}
+          >{t("lexOtherDictionaries", { count: relatedItems.length })} ▾</button
+        >
+        {#if relatedOpen}
+          <ul
+            class="lex-related-menu"
+            role="listbox"
             aria-label={t("lexOtherDictionariesLabel")}
-            onclick={() => {
-              relatedOpen = !relatedOpen;
-              relatedActive = 0;
-            }}
-            onkeydown={onRelatedKeydown}
-            >{t("lexOtherDictionaries", { count: relatedItems.length })} ▾</button
           >
-          {#if relatedOpen}
-            <ul
-              class="lex-related-menu"
-              role="listbox"
-              aria-label={t("lexOtherDictionariesLabel")}
-            >
-              {#if primaryEntry}
+            {#if primaryEntry}
+              <li>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={entry?.module_id === primaryEntry.module_id &&
+                    entry?.key === primaryEntry.key}
+                  class="lex-hit"
+                  class:active={relatedActive === 0}
+                  onclick={() => void selectRelated(null)}
+                >
+                  <span class="lex-hit-key">{primaryEntry.module_title}</span>
+                  <span class="lex-related-reason"
+                    >{t("lexPrimaryEntry")}</span
+                  >
+                </button>
+              </li>
+            {/if}
+            {#if directRelated.length > 0}
+              <li class="lex-related-section" role="presentation">{t("lexRelDirect")}</li>
+              {#each directRelated as item (`direct-${item.module_id}-${item.key}`)}
                 <li>
                   <button
                     type="button"
                     role="option"
-                    aria-selected={entry.module_id === primaryEntry.module_id &&
-                      entry.key === primaryEntry.key}
+                    aria-selected={entry?.module_id === item.module_id &&
+                      entry?.key === item.key}
+                    disabled={!!item.error}
                     class="lex-hit"
-                    class:active={relatedActive === 0}
-                    onclick={() => void selectRelated(null)}
+                    onclick={() => void selectRelated(item)}
                   >
-                    <span class="lex-hit-key">{primaryEntry.module_title}</span>
+                    <span class="lex-hit-key"
+                      >{item.module_title} · {item.title}</span
+                    >
                     <span class="lex-related-reason"
-                      >{t("lexPrimaryEntry")}</span
+                      >{item.error ?? item.reason}</span
                     >
                   </button>
                 </li>
-              {/if}
-              {#if directRelated.length > 0}
-                <li class="lex-related-section" role="presentation">{t("lexRelDirect")}</li>
-                {#each directRelated as item (`direct-${item.module_id}-${item.key}`)}
-                  <li>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={entry.module_id === item.module_id &&
-                        entry.key === item.key}
-                      disabled={!!item.error}
-                      class="lex-hit"
-                      onclick={() => void selectRelated(item)}
-                    >
-                      <span class="lex-hit-key"
-                        >{item.module_title} · {item.title}</span
-                      >
-                      <span class="lex-related-reason"
-                        >{item.error ?? item.reason}</span
-                      >
-                    </button>
-                  </li>
-                {/each}
-              {/if}
+              {/each}
+            {/if}
 
-              {#if louwNidaRelated.length > 0}
-                <li class="lex-related-section" role="presentation">{t("lexRelLouwNida")}</li>
-                {#each louwNidaRelated as item (`ln-${item.module_id}-${item.key}`)}
-                  <li>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={entry.module_id === item.module_id &&
-                        entry.key === item.key}
-                      disabled={!!item.error}
-                      class="lex-hit"
-                      onclick={() => void selectRelated(item)}
-                    >
-                      <span class="lex-hit-key">
-                        {item.module_title} · {item.title}
-                        {#if item.cites_verse}
-                          <span class="lex-cites-badge">{t("ctxCitesVerse")}</span>
-                        {/if}
-                      </span>
-                      <span class="lex-related-reason"
-                        >{item.error ?? item.short_sense ?? item.reason}</span
-                      >
-                    </button>
-                  </li>
-                {/each}
-              {/if}
-
-              {#if sameLemmaRelated.length > 0}
-                <li class="lex-related-section" role="presentation">{t("lexRelSameLemma")}</li>
-                {#each sameLemmaRelated as item (`lemma-${item.module_id}-${item.key}`)}
-                  <li>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={entry.module_id === item.module_id &&
-                        entry.key === item.key}
-                      disabled={!!item.error}
-                      class="lex-hit"
-                      onclick={() => void selectRelated(item)}
-                    >
-                      <span class="lex-hit-key"
-                        >{item.module_title} · {item.title}</span
-                      >
-                      <span class="lex-related-reason"
-                        >{item.error ?? item.reason}</span
-                      >
-                    </button>
-                  </li>
-                {/each}
-              {/if}
-
-              {#if citedRelatedAll.length > 0}
-                <li role="presentation">
+            {#if louwNidaRelated.length > 0}
+              <li class="lex-related-section" role="presentation">{t("lexRelLouwNida")}</li>
+              {#each louwNidaRelated as item (`ln-${item.module_id}-${item.key}`)}
+                <li>
                   <button
                     type="button"
-                    class="lex-related-section-btn"
-                    aria-expanded={citedOpen}
-                    onclick={() => {
-                      citedOpen = !citedOpen;
-                    }}
+                    role="option"
+                    aria-selected={entry?.module_id === item.module_id &&
+                      entry?.key === item.key}
+                    disabled={!!item.error}
+                    class="lex-hit"
+                    onclick={() => void selectRelated(item)}
                   >
-                    {t("lexRelCited", { count: citedRelatedAll.length })} {citedOpen ? "▴" : "▾"}
+                    <span class="lex-hit-key">
+                      {item.module_title} · {item.title}
+                      {#if item.cites_verse}
+                        <span class="lex-cites-badge">{t("ctxCitesVerse")}</span>
+                      {/if}
+                    </span>
+                    <span class="lex-related-reason"
+                      >{item.error ?? item.short_sense ?? item.reason}</span
+                    >
                   </button>
                 </li>
-                {#if citedOpen}
-                  {#each visibleCitedRelated as item (`cited-${item.module_id}-${item.key}`)}
-                    <li>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={entry.module_id === item.module_id &&
-                          entry.key === item.key}
-                        disabled={!!item.error}
-                        class="lex-hit"
-                        onclick={() => void selectRelated(item)}
+              {/each}
+            {/if}
+
+            {#if sameLemmaRelated.length > 0}
+              <li class="lex-related-section" role="presentation">{t("lexRelSameLemma")}</li>
+              {#each sameLemmaRelated as item (`lemma-${item.module_id}-${item.key}`)}
+                <li>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={entry?.module_id === item.module_id &&
+                      entry?.key === item.key}
+                    disabled={!!item.error}
+                    class="lex-hit"
+                    onclick={() => void selectRelated(item)}
+                  >
+                    <span class="lex-hit-key"
+                      >{item.module_title} · {item.title}</span
+                    >
+                    <span class="lex-related-reason"
+                      >{item.error ?? item.reason}</span
+                    >
+                  </button>
+                </li>
+              {/each}
+            {/if}
+
+            {#if citedRelatedAll.length > 0}
+              <li role="presentation">
+                <button
+                  type="button"
+                  class="lex-related-section-btn"
+                  aria-expanded={citedOpen}
+                  onclick={() => {
+                    citedOpen = !citedOpen;
+                  }}
+                >
+                  {t("lexRelCited", { count: citedRelatedAll.length })} {citedOpen ? "▴" : "▾"}
+                </button>
+              </li>
+              {#if citedOpen}
+                {#each visibleCitedRelated as item (`cited-${item.module_id}-${item.key}`)}
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={entry?.module_id === item.module_id &&
+                        entry?.key === item.key}
+                      disabled={!!item.error}
+                      class="lex-hit"
+                      onclick={() => void selectRelated(item)}
+                    >
+                      <span class="lex-hit-key"
+                        >{item.module_title} · {item.title}</span
                       >
-                        <span class="lex-hit-key"
-                          >{item.module_title} · {item.title}</span
-                        >
-                        <span class="lex-related-reason"
-                          >{item.error ?? item.reason}</span
-                        >
-                      </button>
-                    </li>
-                  {/each}
-                  {#if citedLimit < citedRelatedAll.length && visibleCitedRelated.length < citedMaxAllowed}
-                    <li role="presentation">
-                      <button
-                        type="button"
-                        class="quiet compact-control lex-show-more"
-                        onclick={() => {
-                          citedLimit = Math.min(citedLimit + 15, citedMaxAllowed);
-                        }}
+                      <span class="lex-related-reason"
+                        >{item.error ?? item.reason}</span
                       >
-                        {t("lexShowMore")}
-                      </button>
-                    </li>
-                  {/if}
+                    </button>
+                  </li>
+                {/each}
+                {#if citedLimit < citedRelatedAll.length && visibleCitedRelated.length < citedMaxAllowed}
+                  <li role="presentation">
+                    <button
+                      type="button"
+                      class="quiet compact-control lex-show-more"
+                      onclick={() => {
+                        citedLimit = Math.min(citedLimit + 15, citedMaxAllowed);
+                      }}
+                    >
+                      {t("lexShowMore")}
+                    </button>
+                  </li>
                 {/if}
               {/if}
-            </ul>
-          {/if}
-        </div>
-      {/if}
+            {/if}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+    {#if loading}
+      <p class="panel-empty" role="status">{t("lexiconLoading")}</p>
+    {:else if entry}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <article
         class="lexicon-entry"
@@ -1429,13 +1481,15 @@
     {:else if errorCode}
       <div class="panel-empty" role="alert">
         <p>{t("lexiconError")}</p>
-        <button
-          type="button"
-          class="quiet"
-          onclick={() =>
-            current && load(current.key, current.moduleId, current.topicId)}
-          >{t("retry")}</button
-        >
+        {#if errorCode !== "invalid_argument"}
+          <button
+            type="button"
+            class="quiet"
+            onclick={() =>
+              current && load(current.key, current.moduleId, current.topicId)}
+            >{t("retry")}</button
+          >
+        {/if}
       </div>
     {/if}
   {/if}

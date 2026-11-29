@@ -731,8 +731,8 @@ pub fn entry(
 ) -> Result<LexiconEntryDto, ApiError> {
     let module_id = module_id.trim();
     if module_id.is_empty()
-        || (topic_id.is_none() && key.trim().is_empty())
-        || key.chars().count() > MAX_QUERY_CHARS
+        || (topic_id.is_none() && (key.trim().is_empty() || key.chars().count() > MAX_QUERY_CHARS))
+        || key.chars().count() > 4096
     {
         return Err(ApiError::new(
             "invalid_argument",
@@ -1502,6 +1502,8 @@ mod tests {
                 .code,
             "entry_not_found"
         );
+        let long_key = "λ".repeat(350);
+        assert!(entry(&cache, &catalog, "id-dict", &long_key, Some(1)).is_ok());
     }
 
     #[test]
@@ -1664,5 +1666,101 @@ mod tests {
             strong_translations(&state, &catalog, "G25", Some("bible-cat-1"), Some(10)).unwrap();
         assert_eq!(tr.total, 4);
         assert_eq!(tr.items.len(), 2);
+    }
+
+    #[test]
+    #[ignore = "reprodução A3a com módulos reais via RHEMA_TEST_MODULES"]
+    fn real_modules_a3a_dtnt_repro() {
+        let Ok(root) = std::env::var("RHEMA_TEST_MODULES") else {
+            return;
+        };
+        let root_path = PathBuf::from(&root);
+        let appdata = std::env::temp_dir().join("a3a_lex_ro");
+        let _ = fs::create_dir_all(appdata.join("lexicon"));
+        let catalog = rhema_library::Library::new(&appdata)
+            .scan(&[root_path], |_| {})
+            .unwrap()
+            .modules;
+        if let Ok(roaming) = std::env::var("APPDATA") {
+            let src = PathBuf::from(roaming)
+                .join("com.rhemastudio.desktop")
+                .join("lexicon");
+            fn copy_dir_ro(src: &Path, dst: &Path) {
+                if let Ok(rd) = fs::read_dir(src) {
+                    let _ = fs::create_dir_all(dst);
+                    for entry in rd.flatten() {
+                        let p = entry.path();
+                        let target = dst.join(entry.file_name());
+                        if p.is_dir() {
+                            copy_dir_ro(&p, &target);
+                        } else if p.is_file() {
+                            let _ = fs::copy(&p, &target);
+                        }
+                    }
+                }
+            }
+            if src.exists() {
+                copy_dir_ro(&src, &appdata.join("lexicon"));
+            }
+        }
+        let state = LexState::new(&appdata);
+        let cache = StudyCache::new(8);
+
+        let terms = [
+            "G3056",
+            "G25",
+            "G746",
+            "G26",
+            "G4102",
+            "G5485",
+            "H430",
+            "H160",
+            "H1697",
+            "H2617",
+            "λόγος",
+        ];
+        for term in terms {
+            let s = search(&state, &catalog, term, Some(20));
+            let s_hits = s.as_ref().map(|d| d.total).unwrap_or(0);
+            let rel = related_for_with_verse(
+                &state,
+                &cache,
+                &catalog,
+                None,
+                Some(term),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            );
+            match rel {
+                Ok(dto) => {
+                    let dtnt = dto.related.iter().find(|r| {
+                        r.module_id.contains("DTNT") || r.module_title.contains("Teológico")
+                    });
+                    if let Some(d) = dtnt {
+                        let e_res = entry(&cache, &catalog, &d.module_id, &d.key, d.topic_id);
+                        println!(
+                            "TERM={term} search_total={s_hits} dtnt_mod={} dtnt_key={:?} topic_id={:?} entry={:?}",
+                            d.module_id,
+                            d.key,
+                            d.topic_id,
+                            e_res.as_ref().map(|x| x.nodes.len()).map_err(|e| e.code)
+                        );
+                    } else {
+                        println!(
+                            "TERM={term} search_total={s_hits} primary={} dtnt=NONE related_count={}",
+                            dto.primary.module_id,
+                            dto.related.len()
+                        );
+                    }
+                }
+                Err(err) => {
+                    println!("TERM={term} search_total={s_hits} related_err={}", err.code);
+                }
+            }
+        }
     }
 }
