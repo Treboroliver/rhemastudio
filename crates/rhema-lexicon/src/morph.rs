@@ -2,7 +2,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use rhema_twformat::{ensure_twm_unprotected, plain_text, DictionarySource};
+use rhema_core::Node;
+use rhema_twformat::{convert_rtf, ensure_twm_unprotected, DictionarySource};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use walkdir::WalkDir;
@@ -215,7 +216,7 @@ impl MorphDecoder {
             let src = &self.sources[idx];
             if let Ok(Some(entry)) = src.source.lookup(code) {
                 if let Ok(nodes) = entry.content {
-                    let text = collapse_whitespace(&plain_text(&nodes));
+                    let text = format_morph_nodes(&nodes);
                     if !text.is_empty() {
                         result = MorphDecodeResult {
                             code: code.to_string(),
@@ -235,6 +236,67 @@ impl MorphDecoder {
         }
         Ok(result)
     }
+}
+
+fn format_morph_nodes(nodes: &[Node]) -> String {
+    let mut raw = String::new();
+    nodes_to_lines(nodes, &mut raw);
+    let trimmed = raw.trim();
+    if looks_like_rtf_fragment(trimmed) {
+        let wrapped = format!("{{\\rtf1\\ansi\\ansicpg1252 {trimmed}}}");
+        if let Ok(parsed) = convert_rtf(wrapped.as_bytes()) {
+            let mut decoded = String::new();
+            nodes_to_lines(&parsed, &mut decoded);
+            let clean = normalize_morph_lines(&decoded);
+            if !clean.is_empty() {
+                return clean;
+            }
+        }
+    }
+    normalize_morph_lines(trimmed)
+}
+
+fn looks_like_rtf_fragment(text: &str) -> bool {
+    text.contains("{\\b")
+        || text.contains("{\\i")
+        || text.contains("{\\cf")
+        || text.contains("\\par")
+        || text.contains("\\pard")
+        || text.contains("\\line")
+        || text.contains("\\'")
+}
+
+fn nodes_to_lines(nodes: &[Node], out: &mut String) {
+    for node in nodes {
+        match node {
+            Node::Text(t) => out.push_str(t),
+            Node::Paragraph | Node::LineBreak => out.push('\n'),
+            Node::Italic(ch)
+            | Node::Bold(ch)
+            | Node::Underline(ch)
+            | Node::Strikethrough(ch)
+            | Node::Caps(ch)
+            | Node::Superscript(ch)
+            | Node::Subscript(ch)
+            | Node::WordsOfJesus(ch)
+            | Node::OtQuote(ch)
+            | Node::Heading(_, ch)
+            | Node::Note(ch)
+            | Node::Strong { children: ch, .. }
+            | Node::Link { children: ch, .. }
+            | Node::UnknownTag { children: ch, .. } => nodes_to_lines(ch, out),
+            Node::Grammar { .. } | Node::Morph(_) | Node::XRef(_) => {}
+        }
+    }
+}
+
+fn normalize_morph_lines(input: &str) -> String {
+    input
+        .lines()
+        .map(collapse_whitespace)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn collapse_whitespace(input: &str) -> String {
@@ -339,6 +401,30 @@ mod tests {
 
         // Validação
         assert!(decoder.decode("", None).is_err());
+    }
+
+    #[test]
+    fn decodes_robinson_rtf_fragment_and_windows1252_accents() {
+        let dir = tempdir().unwrap();
+        let pt_path = dir.path().join("robinson_rtf.dct.twm");
+        create_synthetic_morph_dict(
+            &pt_path,
+            "Robinson PT",
+            "por",
+            &[(
+                "N-DSF",
+                "{\\b Classe:} Substantivo\\par {\\b Caso:} Dativo\\par {\\b N\\'famero:} Singular\\par {\\b G\\'eanero:} Feminino",
+            )],
+        );
+        let decoder = MorphDecoder::from_paths(&[pt_path]);
+        let res = decoder.decode("N-DSF", Some("por")).unwrap();
+        assert!(res.found);
+        assert!(!res.explanation.contains('\\'));
+        assert!(!res.explanation.contains('\''));
+        assert_eq!(
+            res.explanation,
+            "Classe: Substantivo\nCaso: Dativo\nNúmero: Singular\nGênero: Feminino"
+        );
     }
 
     #[test]

@@ -276,6 +276,7 @@
   let occTranslations = $state<StrongTranslationsDto | null>(null);
   let occSelectedBible = $state<string | null>(null);
   let occPage = $state(1);
+  let occFilterBook = $state<number | null>(null);
   let occSeq = 0;
 
   let morphResult = $state<MorphDecodeDto | null>(null)
@@ -291,6 +292,16 @@
       }
     }
     return null;
+  });
+
+  const visibleOccBibles = $derived(
+    occData ? occData.bibles.filter((b) => b.total_occurrences > 0) : [],
+  );
+
+  const visibleOccItems = $derived.by(() => {
+    if (!occData) return [];
+    if (occFilterBook === null) return occData.items;
+    return occData.items.filter((i) => i.book === occFilterBook);
   });
 
   const maxBookOcc = $derived.by(() => {
@@ -350,6 +361,7 @@
     const mid = (event.currentTarget as HTMLSelectElement).value || null;
     occSelectedBible = mid;
     occPage = 1;
+    occFilterBook = null;
     if (activeStrong) {
       void loadOccurrences(activeStrong, mid, 1);
     }
@@ -735,6 +747,7 @@
     }
     untrack(() => {
       occPage = 1;
+      occFilterBook = null;
       void loadOccurrences(strong, occSelectedBible, 1);
     });
   });
@@ -1251,7 +1264,7 @@
                         value={occSelectedBible ?? ""}
                         onchange={onSelectOccBible}
                       >
-                        {#each occData.bibles as bible (bible.module_id)}
+                        {#each visibleOccBibles as bible (bible.module_id)}
                           <option value={bible.module_id}>
                             {bible.abbreviation ?? bible.title} ({langLabel(
                               bible.lang,
@@ -1296,17 +1309,28 @@
                         <ul class="occ-books">
                           {#each occData.by_book as b (b.book)}
                             <li class="occ-book-row">
-                              <span class="occ-book-name"
-                                >{bookLabel(b.book)}</span
+                              <button
+                                type="button"
+                                class="occ-book-btn"
+                                class:active={occFilterBook === b.book}
+                                aria-pressed={occFilterBook === b.book}
+                                onclick={() => {
+                                  occFilterBook =
+                                    occFilterBook === b.book ? null : b.book;
+                                }}
                               >
-                              <span class="occ-bar-track" aria-hidden="true">
-                                <span
-                                  class="occ-bar-fill"
-                                  style={`width: ${Math.max(4, Math.round((b.occurrences / maxBookOcc) * 100))}%`}
-                                ></span>
-                              </span>
-                              <span class="occ-book-count">{b.occurrences}</span
-                              >
+                                <span class="occ-book-name"
+                                  >{bookLabel(b.book)}</span
+                                >
+                                <span class="occ-bar-track" aria-hidden="true">
+                                  <span
+                                    class="occ-bar-fill"
+                                    style={`width: ${Math.max(4, Math.round((b.occurrences / maxBookOcc) * 100))}%`}
+                                  ></span>
+                                </span>
+                                <span class="occ-book-count">{b.occurrences}</span
+                                >
+                              </button>
                             </li>
                           {/each}
                         </ul>
@@ -1314,9 +1338,24 @@
                     {/if}
 
                     <div class="occ-block">
-                      <h4 class="occ-subtitle">{t("occReferences")}</h4>
+                      <div class="occ-refs-header">
+                        <h4 class="occ-subtitle">{t("occReferences")}</h4>
+                        {#if occFilterBook !== null}
+                          <button
+                            type="button"
+                            class="quiet compact-control occ-filter-pill"
+                            onclick={() => {
+                              occFilterBook = null;
+                            }}
+                          >
+                            {t("occBookFilter", {
+                              book: bookLabel(occFilterBook),
+                            })}
+                          </button>
+                        {/if}
+                      </div>
                       <ul class="occ-refs">
-                        {#each occData.items as item (`${item.book}-${item.chapter}-${item.verse}`)}
+                        {#each visibleOccItems as item (`${item.book}-${item.chapter}-${item.verse}`)}
                           <li>
                             <button
                               type="button"

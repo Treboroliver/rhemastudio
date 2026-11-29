@@ -263,6 +263,12 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .lex-related-section-btn { width: 100%; text-align: left; background: transparent; border: 0; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; cursor: pointer; }
 .lex-related-section-btn:hover { color: var(--ink); }
 .lex-show-more { width: 100%; margin-top: 4px; }
+.morph-text { white-space: pre-line; }
+.occ-book-btn { width: 100%; display: grid; grid-template-columns: 3.5rem 1fr auto; align-items: center; gap: 6px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.occ-book-btn:hover, .occ-book-btn:focus-visible { border-color: var(--accent); outline: none; }
+.occ-book-btn.active { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); }
+.occ-refs-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.occ-filter-pill { font-size: 11px; }
 .folder-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .folder-item .path-row { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warning-banner { margin: 8px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--accent); background: var(--card); font-size: 13px; }

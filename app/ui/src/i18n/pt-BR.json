@@ -401,5 +401,6 @@
   "lexRelLouwNida": "Louw-Nida",
   "lexRelSameLemma": "Mesmo lema",
   "lexRelCited": "Citado em outros verbetes ({count})",
-  "lexShowMore": "Mostrar mais"
+  "lexShowMore": "Mostrar mais",
+  "occBookFilter": "Filtro: {book} ✕"
 }
